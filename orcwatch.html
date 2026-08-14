@@ -1,0 +1,2581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Orcwatch — Hold the Line</title>
+<style>
+  :root{
+    --bg-deep:#141810;
+    --bg-mid:#1f2617;
+    --panel:#2b2216;
+    --panel-edge:#5a4426;
+    --ember:#e8a33d;
+    --ember-dim:#8f5f22;
+    --blood:#c1443c;
+    --parchment:#e8dcc0;
+    --parchment-dim:#a89a78;
+    --hp-green:#7a9a3a;
+    --cyan:#5fb8b0;
+    --hp-red:#c1443c;
+    --xp-blue:#3d7fd4;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;width:100%;height:100%;
+    background:var(--bg-deep);
+    overflow:hidden;
+    font-family:'Trebuchet MS', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing:none;
+  }
+  #wrap{
+    position:relative;
+    width:100%;
+    height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:radial-gradient(ellipse at 50% 30%, #26301c 0%, #141810 70%);
+  }
+  #stage{
+    position:relative;
+    width:1280px;
+    max-width:96vw;
+    max-height:92vh;
+    aspect-ratio: 1280/720;
+  }
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+    image-rendering:pixelated;
+    image-rendering:crisp-edges;
+    border:4px solid var(--panel-edge);
+    border-radius:2px;
+    box-shadow:0 0 0 4px #0d0f09, 0 0 0 6px #3a2c16, 0 30px 80px rgba(0,0,0,0.7), 0 2px 0 rgba(255,255,255,0.04) inset, inset 0 0 110px rgba(0,0,0,0.5);
+    background:#0d0f09;
+  }
+  #hud{
+    position:absolute;
+    top:14px; left:14px; right:14px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    pointer-events:none;
+    font-family:'Courier New', monospace;
+  }
+  .hud-box{
+    background:rgba(20,16,10,0.55);
+    border:none;
+    border-radius:2px;
+    padding:0;
+    color:var(--parchment);
+  }
+  .bar-stack{
+    display:flex;
+    flex-direction:column;
+    gap:3px;
+    width:200px;
+  }
+  .hp-bar-outer{
+    width:200px;
+    height:8px;
+    background:rgba(10,7,4,0.7);
+    border:none;
+    position:relative;
+    border-radius:1px;
+  }
+  .hp-bar-inner{
+    height:100%;
+    background:var(--hp-red);
+    transition:width 0.15s ease-out;
+    border-radius:1px;
+  }
+  .hp-bar-inner.low{
+    background:#e8544a;
+  }
+  .hp-bar-inner.xp{
+    background:var(--xp-blue);
+  }
+  .stat-row{
+    display:flex;
+    gap:18px;
+    margin-top:8px;
+    font-size:12px;
+  }
+  .stat{
+    color:var(--parchment-dim);
+  }
+  .stat b{
+    color:var(--ember);
+    font-size:15px;
+    display:block;
+  }
+  #level-banner{
+    position:absolute;
+    top:36%;
+    left:0; right:0;
+    text-align:center;
+    color:var(--ember);
+    font-size:44px;
+    letter-spacing:6px;
+    text-shadow:0 0 26px rgba(232,163,61,0.6), 0 4px 0 #000;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.4s ease, transform 0.4s ease;
+    transform:translateY(10px) scale(0.95);
+    text-transform:uppercase;
+    font-family:'Courier New', monospace;
+    font-weight:bold;
+  }
+  #level-banner.show{ opacity:1; transform:translateY(0) scale(1); }
+  #skill-banner{
+    position:absolute;
+    top:49%;
+    left:0; right:0;
+    text-align:center;
+    color:var(--cyan);
+    font-size:24px;
+    letter-spacing:3px;
+    text-shadow:0 0 18px rgba(95,184,176,0.7), 0 2px 0 #000;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.4s ease, transform 0.4s ease;
+    transform:translateY(8px);
+    text-transform:uppercase;
+    font-family:'Courier New', monospace;
+    font-weight:bold;
+  }
+  #skill-banner.show{ opacity:1; transform:translateY(0); }
+
+  #pauseBtn{
+    position:absolute;
+    top:14px; left:50%;
+    transform:translateX(-50%);
+    pointer-events:auto;
+  }
+
+  #overlay{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%, rgba(20,24,16,0.82), rgba(8,10,6,0.97));
+    text-align:center;
+    color:var(--parchment);
+    flex-direction:column;
+    gap:16px;
+    padding:20px;
+  }
+  #overlay.hidden{ display:none; }
+  #overlay h1{
+    font-size:42px;
+    margin:0;
+    color:var(--ember);
+    letter-spacing:6px;
+    text-shadow:0 0 30px rgba(232,163,61,0.5), 0 4px 0 #000;
+    font-family:'Courier New', monospace;
+  }
+  #overlay h2{
+    font-size:24px;
+    margin:0;
+    color:var(--ember);
+    letter-spacing:4px;
+    font-family:'Courier New', monospace;
+  }
+  #overlay .sub{
+    color:var(--parchment-dim);
+    font-size:14px;
+    letter-spacing:1px;
+    max-width:480px;
+    line-height:1.6;
+  }
+  #overlay .sub b{ color:var(--parchment); }
+  #overlay .icons-row{
+    display:flex;
+    gap:36px;
+    margin:6px 0;
+  }
+  #overlay .icon-cell{
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+  }
+  #overlay .icon-cell canvas{
+    image-rendering:pixelated;
+    width:76px; height:76px;
+    border:2px solid var(--panel-edge);
+    background:#1a1208;
+  }
+  #overlay .icon-cell span{
+    font-size:11px;
+    color:var(--parchment-dim);
+    letter-spacing:1px;
+  }
+  .btn-col{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    align-items:center;
+  }
+  button.game-btn{
+    font-family:'Courier New', monospace;
+    background:linear-gradient(180deg, #e8a33d, #b5761f);
+    color:#241a0d;
+    border:none;
+    padding:13px 34px;
+    font-size:15px;
+    letter-spacing:3px;
+    font-weight:bold;
+    text-transform:uppercase;
+    cursor:pointer;
+    box-shadow:0 4px 0 #6b4c15, 0 8px 16px rgba(0,0,0,0.4);
+    transition:transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease;
+    min-width:230px;
+  }
+  button.game-btn.secondary{
+    background:linear-gradient(180deg, #4a4030, #302819);
+    color:var(--parchment);
+    box-shadow:0 4px 0 #1c150c, 0 8px 16px rgba(0,0,0,0.4);
+  }
+  button.game-btn:hover{ filter:brightness(1.1); }
+  button.game-btn:active{
+    transform:translateY(3px);
+    box-shadow:0 1px 0 #6b4c15, 0 3px 8px rgba(0,0,0,0.4);
+  }
+  button.game-btn.secondary:active{
+    box-shadow:0 1px 0 #1c150c, 0 3px 8px rgba(0,0,0,0.4);
+  }
+  button.icon-btn{
+    font-family:'Courier New', monospace;
+    background:linear-gradient(180deg, #3a2d1a, #241a0d);
+    color:var(--parchment);
+    border:2px solid var(--panel-edge);
+    padding:6px 10px;
+    font-size:16px;
+    cursor:pointer;
+    box-shadow:0 3px 0 #0d0a05;
+  }
+  button.icon-btn:hover{ filter:brightness(1.15); }
+  button.icon-btn:active{ transform:translateY(2px); box-shadow:none; }
+
+  #pauseBtn.icon-btn{
+    background:rgba(20,16,10,0.55);
+    border:none;
+    box-shadow:none;
+    padding:6px 12px;
+    font-size:15px;
+    border-radius:3px;
+    color:var(--parchment-dim);
+  }
+  #pauseBtn.icon-btn:hover{ color:var(--parchment); filter:none; background:rgba(20,16,10,0.75); }
+  #pauseBtn.icon-btn:active{ transform:translate(-50%,2px); }
+
+  #controls-hint{
+    position:absolute;
+    bottom:12px; left:14px;
+    color:var(--parchment-dim);
+    font-size:11px;
+    letter-spacing:1px;
+    font-family:'Courier New', monospace;
+    background:rgba(20,16,10,0.55);
+    padding:6px 10px;
+    border:1px solid var(--panel-edge);
+    pointer-events:none;
+  }
+  #controls-hint b{ color:var(--ember); }
+  /* ------- options panel ------- */
+  .opt-panel{
+    background:linear-gradient(180deg, #2b2216, #1c1509);
+    border:2px solid var(--panel-edge);
+    box-shadow:0 8px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    padding:20px 26px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    min-width:380px;
+  }
+  .opt-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+  }
+  .opt-row .opt-label{
+    font-size:12px;
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    color:var(--parchment-dim);
+    text-align:left;
+  }
+  .seg-group{
+    display:flex;
+    border:2px solid var(--panel-edge);
+  }
+  .seg-btn{
+    font-family:'Courier New', monospace;
+    background:#1c1509;
+    color:var(--parchment-dim);
+    border:none;
+    padding:7px 14px;
+    font-size:11px;
+    letter-spacing:1px;
+    cursor:pointer;
+    text-transform:uppercase;
+  }
+  .seg-btn + .seg-btn{ border-left:2px solid var(--panel-edge); }
+  .seg-btn.active{ background:var(--ember); color:#241a0d; font-weight:bold; }
+
+  .toggle{
+    width:52px; height:26px;
+    background:#1c1509;
+    border:2px solid var(--panel-edge);
+    position:relative;
+    cursor:pointer;
+  }
+  .toggle .knob{
+    position:absolute;
+    top:1px; left:1px;
+    width:20px; height:18px;
+    background:var(--ember-dim);
+    transition:left 0.15s ease, background 0.15s ease;
+  }
+  .toggle.on .knob{ left:27px; background:var(--ember); }
+
+  input[type=range]{
+    -webkit-appearance:none;
+    width:150px;
+    height:6px;
+    background:#1c1509;
+    border:1px solid var(--panel-edge);
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:16px; height:16px;
+    background:var(--ember);
+    cursor:pointer;
+    border:1px solid #6b4c15;
+  }
+
+  .levelup-choice-wrap{
+    width:min(940px,92%);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+  }
+  .levelup-choice-wrap h2{
+    margin:0;
+    color:var(--ember);
+    font-size:32px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+  }
+  .levelup-choice-wrap .choice-sub{
+    color:var(--parchment);
+    opacity:.78;
+    font-size:14px;
+    text-align:center;
+    margin-bottom:4px;
+  }
+  .power-choice-grid{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:16px;
+    width:100%;
+  }
+  .power-choice{
+    appearance:none;
+    border:2px solid var(--panel-edge);
+    background:linear-gradient(180deg,#21170d,#140e08);
+    color:var(--parchment);
+    min-height:190px;
+    padding:20px 16px;
+    cursor:pointer;
+    text-align:center;
+    transition:transform .12s ease,border-color .12s ease,background .12s ease;
+    font-family:inherit;
+  }
+  .power-choice:hover{
+    transform:translateY(-5px);
+    border-color:var(--ember);
+    background:linear-gradient(180deg,#2c1d0e,#171008);
+  }
+  .power-choice .power-glyph{
+    display:flex;
+    width:58px;height:58px;
+    margin:0 auto 12px;
+    align-items:center;justify-content:center;
+    border:2px solid currentColor;
+    border-radius:50%;
+    font-size:30px;
+    font-family:"Courier New",monospace;
+  }
+  .power-choice .power-name{
+    display:block;
+    font-size:20px;
+    font-weight:bold;
+    color:var(--ember);
+    margin-bottom:8px;
+    letter-spacing:1px;
+  }
+  .power-choice .power-desc{
+    display:block;
+    font-size:13px;
+    line-height:1.45;
+    opacity:.82;
+  }
+  @media(max-width:720px){
+    .power-choice-grid{grid-template-columns:1fr;}
+    .power-choice{min-height:140px;}
+  }
+
+
+.controls-popup{
+position:fixed;
+left:50%;
+top:50%;
+transform:translate(-50%,-50%) translateY(6px);
+background:linear-gradient(180deg, #2b2216, #1c1509);
+border:2px solid var(--panel-edge);
+box-shadow:0 8px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+padding:18px 26px;
+color:var(--parchment);
+z-index:9999;
+text-align:center;
+font-family:'Courier New', monospace;
+animation:fadeControls 4s ease-out forwards;
+pointer-events:none;
+}
+.controls-popup .cp-title{
+  font-size:12px;
+  font-weight:bold;
+  letter-spacing:3px;
+  color:var(--ember);
+  text-shadow:0 0 12px rgba(232,163,61,0.5), 0 2px 0 #000;
+  text-transform:uppercase;
+  margin-bottom:12px;
+  padding-bottom:8px;
+  border-bottom:1px solid var(--panel-edge);
+}
+.controls-popup .cp-rows{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.controls-popup .cp-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:22px;
+  font-size:12px;
+  letter-spacing:0.5px;
+}
+.controls-popup .cp-action{
+  color:var(--parchment-dim);
+  text-transform:uppercase;
+  letter-spacing:1px;
+}
+.controls-popup .cp-key{
+  display:inline-block;
+  min-width:20px;
+  color:var(--ember);
+  background:rgba(232,163,61,0.08);
+  border:1px solid var(--panel-edge);
+  border-radius:3px;
+  padding:3px 8px;
+  font-weight:bold;
+  font-size:11px;
+  letter-spacing:1px;
+}
+@keyframes fadeControls{
+0%{opacity:0; transform:translate(-50%,-50%) translateY(6px);}
+8%,85%{opacity:1; transform:translate(-50%,-50%) translateY(0);}
+100%{opacity:0;visibility:hidden; transform:translate(-50%,-50%) translateY(-4px);}
+}
+
+#controls,#controlsPanel,.controls,.help-panel{display:none !important;}
+</style>
+</head>
+<body>
+
+
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <div id="hud">
+      <div class="hud-box">
+        <div class="bar-stack">
+          <div class="hp-bar-outer"><div class="hp-bar-inner" id="hpBar" style="width:100%"></div></div>
+          <div class="hp-bar-outer"><div class="hp-bar-inner xp" id="xpBar" style="width:0%"></div></div>
+        </div>
+        <div class="stat-row">
+          <div class="stat">Score<b id="scoreVal">0</b></div>
+          <div class="stat">Level<b id="levelVal">1</b></div>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px; pointer-events:auto;">
+        <div class="hud-box" style="text-align:right;">
+          <div class="hp-label"><span>Orcs Alive</span></div>
+          <div style="font-size:26px;color:var(--ember);font-family:'Courier New',monospace;" id="orcsLeft">0</div>
+        </div>
+      </div>
+    </div>
+
+    <button class="icon-btn" id="pauseBtn">⏸</button>
+
+    <div id="level-banner"></div>
+    <div id="skill-banner"></div>
+
+    
+
+    <div id="overlay"></div>
+  </div>
+</div>
+
+<script>const SPRITE_DATA = {
+  SOLDIER_IDLE: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlgAAABkCAYAAABaQU4jAAAAAXNSR0IArs4c6QAABWZJREFUeJzt3U9o33cdx/GXIruoKGJD8hOagD304LHWQi9a6WEou1RFXA5BKRGKE5k5bTgrenFEBCkjDdQdOnaYZVYGnRTiQArd6EG7tZTgRoiHxhSE/jlIFT4eTL6ms+IUk9/7+8vjAT/yyze/w+eXJ3nnk9+fbxIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6nvfsBcAbLu25bqf+eHTA3aB9w97Af8nbcuF4dOjjnZk+kRm5k52nw93ObueHvWYV7WMTI9R2GAZWLXoUUe79Ltr2TsxltWb60my2UWT4dCjHvOqlpHq0fcNloFVix51tMVzF5Ikxx//UvZOjGXx3IU8/+wzmgyHHvWYV7WMXI8+b7AMrFr0qKN9+wfzDxyY/MREkuTI9IkhLWlX06Me86qWkezR1w2WgVWLHgW9de16rr+9mutvryZJXnz5lSydPTXsZe1aepRhXtUysj36usFKDKxy9Bi67oWht+/eSzaavPjyK/ntld8Pe227kR6FmVe1jGKPDwx7Af+l7mHC23fv5SMf/lDeunY9by6/M9xV7V561NGS5PXXlvKZzx7J6s317E2yenM9t15aSJLs+fJssnHsyPSJLJ091ZwmYNvoUY95VcvI9+jTI1jdwMrGULp9917eXH4nt15a6IZWtgysvj5v2xN61NG1+MrXpruH1Vdvrmfp7Klc/ctf8+mPfTS//N5s7ixf7f1fhT2gRz3mVS16FNKStNdfW2qTg0E7Mn2iuyRprbX29YmPtzvLV9ud5att462eI3EejaL0qKVrcf7M6e4cMpODQVtafK7rsPWixbbSoxbzqhY9ijGwatGjnnb+zOk2ORi0+eMH2lOPjbUkbWbuZJuZO9kWz13oPmqxI/Sow7yqZdf06NPz/e38mdN54unv54kvDPLnP63mR79a705IdvjQwVy6/EYOHzqY48ceTc/uWx/pUU+bP36gazE7NZVX79/P5x7/x2t9NlvMTk1lYWUlmmw7Pep4YF49uXgl+ed5lsyrnbcrevRt0QZWLXrU05JkdmoqSbKwspLPDz6YfY/sSZLsHx/Pdy5f3rytHttPjzra/PEDeXLxStfDvBqqke/RuwUbWOXoUUubmTuZw4cO5off+kb25Xb2PbIn+8fHkyQ31ta6Ifb8s89Ek22nRy3/0iPJA/Pqp6ureuycke7Rp3cRdmbmTubA/HN59f797pf5/vHx7B8fz421tUwOBr0++2vf6FHPpctvdNf/cP9Wbqyt5cba2lDXtJvpUcvWHu+eV+y8Ue3Rq93ghrb5PO1vXljI9IG/JUkmBpNJkk/u+1S++ZNf93bH20N61NOS5KnHxroDW3s8+t2fbx7WYmfoUYsetYxsj94teEPLltPo750Yyx9f+HGS5Ks/+8Xmi+LS4/vXN3rU0/5DDy12lh616FGLHpUcO3q0JWmzU1Ntdmqqe6vnFweDlqRtfJ0dokctetSiRy161DKqPfr2r3LysG/0wspKjh09mnMXLz70tucuXrT73SZ61KJHLXrUokcto96jNwvNv4nxXvUpSl/oUYsetehRix617IYevVjkVv9LlL7E6CM9atGjFj1q0aOWUe/Rm4W+23sJ06cQfadHLXrUokctetSiBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwMP9HQS6iLs4eotrAAAAAElFTkSuQmCC",
+  SOLDIER_WALK: "data:image/png;base64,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",
+  SOLDIER_ATTACK1: "data:image/png;base64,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",
+  SOLDIER_ATTACK2: "data:image/png;base64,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",
+  SOLDIER_ATTACK3: "data:image/png;base64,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",
+  SOLDIER_HURT: "data:image/png;base64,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",
+  SOLDIER_DEATH: "data:image/png;base64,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",
+  ORC_IDLE: "data:image/png;base64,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",
+  ORC_WALK: "data:image/png;base64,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",
+  ORC_ATTACK1: "data:image/png;base64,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",
+  ORC_ATTACK2: "data:image/png;base64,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",
+  ORC_HURT: "data:image/png;base64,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",
+  ORC_DEATH: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAABkCAYAAACoy2Z3AAAAAXNSR0IArs4c6QAAB1pJREFUeJzt3F9IXOkZx/GfJd6EsGT/ZMJGduLiRlBXsNgtQbHW2Qpbxl602ZtJqmRpU4SyGyQhksDkQrcNSkMIvZFa6DKD8aa2sFS0TXZSV8yGXYKCMbsMCbETFlFZV5awNwbeXjjn5Mw4OqPOOHP0+4GBODPn8M77zPu8533PM5EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALuIyXcDsLf8IN8NALAtxnq0dlaLSQQ7aV++GwDXWy9hFe1wO/YaI0nBPr9mH8ckSZfaBvTZrVo9vLeS77Zhj9gNKxCzzgO5Z3wBj8KRDoUjHRqd6tXoVK98AY+IQU4ZX8Cj0alelZeXK9wzrdLXvboxflHe8hclyQT7/PZYOF23nzGBnHD7VaLxBTx678wpSdKhl16VJPX2/EmRwQXtgs9XyIwv4FF941sqLy+XHP0vSe/UXBD9nzNmdKpXkrS4NKdoNGq/MDH2hS50nl/9990xPQndVnVVpYafxhgTyDo3r0DsBJbMGkDIrRLvYUlSNBpVNBrV4tKc/Qj2+cVVb34sLs1p4u6YQl2Tqq6q1NL86uQRXxkCWePmCYQElj8J/drdPqzu9mE7Dq2+a/a+/CbOR6w2wfqeR6NRdbcPS5JONlyRJP3n37cU6ppUU+myluafxyG+AgGyxq030dckMEkK9j3/O16Rku54lvObZ8KRDkWjUc0+jmn2ccyarG3OG7uZnK+lpkL/mvoyF23dU26MX1Qs+q0igws6Xbdft2cPqknLuj170B4P4Z7pVIcaxkLWbadPXRMPN65ATDjSYSctK4E5k1hyQks+vqWmIvet3L2KWn3X1N0+rK9j8/aT1tWv5VLbgDIoKzUtNRUq+9Vv1T80IoogMve3/gH73oc1YTsn7Y/ufK+yxmeSpOJXF6UNJo/4eKDPty8bJdWuiocrZrkUjCT5Ah6VeA+r9HWvTjZc0Y3xi/YbTjZc0R9Dp6xBY31OO2G9WVWpMyd+7jynW/siX4wkvVFbLElW9Y8tFv3WKiddr19NS02FihvelffQQb1ZVSlJqnvtBVX9uH6j47DKWN9/y9exeUUGF9Q/NKL7Mw90/fI5+QIe59bVhrGIrwLp981LWVL9i7badGNg3fO5JR4F3bg0NpvASFjZZ+IrB334/m/UVLq6XdJ2+YeqP96oibtj6m4fTtWvdiwkJcQj8NNaHXjZI+KREfsqNdjnt7dyJels11Vdv3zO+d50/Wna3m5Q6JPxTN6L54wv4NGFzvNaXJpTq++avQMyMfZFQuXb6br95qM732fat66Ihxu3sGQlrv6hET28t6KVuUMq8R7We2dO6ULneUUGF/Tw3kpRqskj2dGyYzve+F3CnO26qvszD3R/5oHKGp+t7rmXLivUNWlNHimPa3u7wb7n4T10cKfbvZvY33GrlNp6zjF5FGWYgIpCn4zLTdsnhcJZ9ZnqfqC1rVW9epGUad+6Ih5unEASEpckNZUu69PwNwl7wo5OJ2HlyPXL5+yH939P1VS6rJJXDugD/xE9Cd1OdYhpqamwr6r++edu+4W6115g9bF1Ra2+a0rqt0wnDlkJ7pfvB1Xc8G7BJy03qT/eqGCfX6fr9mtpPpbpj2xdEw83DtSEjvQFPHo0ti9h+yTUNamyxmeKDC4oaS/RnO26Kkn63TvHdbTsGAlr60ywz28v09+oLZa3/EU9GtunX/9o9ebtS4e9mp55oPiyPdW+rhkZ6Jf3WKW1jShisePMyEC/Rh99J0mKLS5LklbG/+6KPfgCYMKRDin+c4Lu9mEF+/w62XBFv//wZ6pvfEuhrkl94D+ipfmY/vDxgvO+VMrtXTfFo6AakyE7cVkThySVvHLAmbAkKXnyEAkrp0xSqWiRtT/sGCypyhMpqc4vM/P5hP4yenfNC4/+8deCTFoFJuUEovjPCZwFDUePHNFPWl9OLuxZcz43xaNgGrJJ9g30dFe9JKwdY1o7q1MNjuRJBIXHzHw+oTtPvkt40lGlSNzWt+Z/xLAqsT679ZU6L32cUBGn+A+gwz3TG/Wpa+JRMA3ZrBPNzWbo5s01P5CyktWJ5mYN3bzp2s/nJieam9fdnyUGO2OrMbDG0dNvFjT433v28/FkRewys25JtRwVcUmVcin71m3xKLgGpeMcKNYEEu6ZtiaMhAnE8T7XfU432ChpJSMGubGdGGRyLHFLbzMxsKTqVzfGo6Aak85WAmUptI53u2wNGmxdNmLA6nF7sp2T3BaPgmtQOiSuwsEKJP+IQf7t5Zzk2g/hxuXebuW2q6bdiBjkHzkJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgc/8HGQRjVwg1lxIAAAAASUVORK5CYII=",
+};
+
+
+
+
+function showControlsPopup(){
+  const old = document.getElementById('controlsPopup');
+  if(old) old.remove();
+
+  const div = document.createElement('div');
+  div.id = 'controlsPopup';
+  div.className = 'controls-popup';
+  div.innerHTML = `
+    <div class="cp-title">Controls</div>
+    <div class="cp-rows">
+      <div class="cp-row"><span class="cp-action">Move</span><span class="cp-key">WASD</span></div>
+      <div class="cp-row"><span class="cp-action">Attack</span><span class="cp-key">J / Space</span></div>
+      <div class="cp-row"><span class="cp-action">Dash</span><span class="cp-key">Shift</span></div>
+      <div class="cp-row"><span class="cp-action">Whirlwind</span><span class="cp-key">E</span></div>
+      <div class="cp-row"><span class="cp-action">Second Wind</span><span class="cp-key">Q</span></div>
+      <div class="cp-row"><span class="cp-action">Pause</span><span class="cp-key">Esc</span></div>
+    </div>
+  `;
+  document.body.appendChild(div);
+
+  setTimeout(()=>{
+    if(div.parentNode) div.remove();
+  },4000);
+}
+
+window.addEventListener('load',()=>{
+  let controlsPopupShown = false;
+  const buttons = [...document.querySelectorAll('button,i,.sound,.audio,.horn,[aria-label*="sound"],[title*="sound"]')];
+  buttons.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(controlsPopupShown) return;
+      controlsPopupShown = true;
+      showControlsPopup();
+    });
+  });
+});
+
+</script>
+<script>(function(){
+"use strict";
+
+/* ===========================================================
+   ORCWATCH — a tiny top-down survival brawler
+   Built on the Tiny RPG Character Asset Pack (Soldier & Orc)
+=========================================================== */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const W = canvas.width, H = canvas.height;
+
+// -------------------- Asset loading --------------------
+function loadImg(src){ const img = new Image(); img.src = src; return img; }
+
+const IMAGES = {
+  soldier: {
+    idle: loadImg(SPRITE_DATA.SOLDIER_IDLE),
+    walk: loadImg(SPRITE_DATA.SOLDIER_WALK),
+    attack1: loadImg(SPRITE_DATA.SOLDIER_ATTACK1),
+    attack2: loadImg(SPRITE_DATA.SOLDIER_ATTACK2),
+    attack3: loadImg(SPRITE_DATA.SOLDIER_ATTACK3),
+    hurt: loadImg(SPRITE_DATA.SOLDIER_HURT),
+    death: loadImg(SPRITE_DATA.SOLDIER_DEATH),
+  },
+  orc: {
+    idle: loadImg(SPRITE_DATA.ORC_IDLE),
+    walk: loadImg(SPRITE_DATA.ORC_WALK),
+    attack1: loadImg(SPRITE_DATA.ORC_ATTACK1),
+    attack2: loadImg(SPRITE_DATA.ORC_ATTACK2),
+    hurt: loadImg(SPRITE_DATA.ORC_HURT),
+    death: loadImg(SPRITE_DATA.ORC_DEATH),
+  }
+};
+
+const FRAME = 100;
+const SOLDIER_FRAMES = { idle:6, walk:8, attack1:6, attack2:6, attack3:9, hurt:4, death:4 };
+const ORC_FRAMES     = { idle:6, walk:8, attack1:6, attack2:6, hurt:4, death:4 };
+const SOLDIER_FPS = { idle:6, walk:10, attack1:14, attack2:14, attack3:13, hurt:10, death:8 };
+const ORC_FPS     = { idle:5, walk:8,  attack1:11, attack2:11, hurt:10, death:8 };
+const LOOPING = new Set(['idle','walk']);
+
+// -------------------- Sprite animator --------------------
+class Animator{
+  constructor(images, frameCounts, fps){
+    this.images = images; this.frameCounts = frameCounts; this.fps = fps;
+    this.anim = 'idle'; this.frame = 0; this.timer = 0; this.finished = false;
+  }
+  set(anim, restart){
+    if(this.anim === anim && !restart) return;
+    this.anim = anim; this.frame = 0; this.timer = 0; this.finished = false;
+  }
+  update(dt, speedMul){
+    const total = this.frameCounts[this.anim] || 1;
+    const speed = (this.fps[this.anim] || 8) * (speedMul||1);
+    this.timer += dt;
+    const step = 1/speed;
+    while(this.timer >= step){
+      this.timer -= step; this.frame++;
+      if(this.frame >= total){
+        this.finished = true;
+        if(LOOPING.has(this.anim)) this.frame = 0; else this.frame = total - 1;
+      }
+    }
+  }
+  draw(ctx, x, y, facing, scale, alpha, tint){
+    const img = this.images[this.anim];
+    if(!img || !img.complete || img.naturalWidth===0) return;
+    const sx = this.frame * FRAME;
+    ctx.save();
+    ctx.globalAlpha = alpha===undefined?1:alpha;
+    ctx.translate(x, y);
+    ctx.scale(facing*scale, scale);
+    ctx.drawImage(img, sx, 0, FRAME, FRAME, -FRAME/2, -FRAME+8, FRAME, FRAME);
+    if(tint){
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.globalAlpha = (alpha===undefined?1:alpha) * tint.a;
+      ctx.fillStyle = tint.color;
+      ctx.fillRect(-FRAME/2, -FRAME+8, FRAME, FRAME);
+    }
+    ctx.restore();
+  }
+}
+
+// -------------------- Audio (cinematic procedural synth, no files) --------------------
+// Signal path: every sound is generated on the fly with oscillators/noise
+// buffers, then mixed through a soft-knee compressor ("masterBus") so
+// layered hits never clip, with an optional send into a generated
+// impulse-response "reverbNode" for weight and drama on bigger moments.
+let actx = null, masterBus = null, reverbNode = null;
+function ensureAudio(){
+  if(actx) return;
+  try{
+    actx = new (window.AudioContext||window.webkitAudioContext)();
+
+    masterBus = actx.createDynamicsCompressor();
+    masterBus.threshold.setValueAtTime(-16, actx.currentTime);
+    masterBus.knee.setValueAtTime(24, actx.currentTime);
+    masterBus.ratio.setValueAtTime(3.5, actx.currentTime);
+    masterBus.attack.setValueAtTime(0.002, actx.currentTime);
+    masterBus.release.setValueAtTime(0.16, actx.currentTime);
+    masterBus.connect(actx.destination);
+
+    // Short, dark synthetic impulse response — a stone-hall "thud tail"
+    // rather than a bright hall reverb, to keep things grounded and gritty.
+    const dur = 1.3, rate = actx.sampleRate, len = Math.max(1,Math.floor(rate*dur));
+    const ir = actx.createBuffer(2, len, rate);
+    for(let ch=0; ch<2; ch++){
+      const d = ir.getChannelData(ch);
+      for(let i=0;i<len;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/len, 2.8);
+    }
+    reverbNode = actx.createConvolver();
+    reverbNode.buffer = ir;
+    reverbNode.connect(masterBus);
+  }catch(e){}
+}
+// Routes a finished gain node to the dry bus, and optionally bleeds some
+// of it into the shared reverb send for distance/drama.
+function outSend(node, wet){
+  node.connect(masterBus);
+  if(wet>0 && reverbNode){
+    const send = actx.createGain();
+    send.gain.value = wet;
+    node.connect(send);
+    send.connect(reverbNode);
+  }
+}
+function vol(v){ return v * SETTINGS.sfxVolume; }
+
+// A single oscillator "note" with a fast attack / exponential decay.
+function tone({freq, dur=0.12, type='sine', v=0.2, glide, detune=0, wet=0, delay=0}){
+  if(!SETTINGS.sfx) return;
+  ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime + delay;
+  const osc = actx.createOscillator(), gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if(detune) osc.detune.setValueAtTime(detune, t0);
+  if(glide) osc.frequency.exponentialRampToValueAtTime(Math.max(20,glide), t0+dur);
+  const gv = Math.max(0.0002, vol(v));
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gv, t0+Math.min(0.014,dur*0.3));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+  osc.connect(gain);
+  outSend(gain, wet);
+  osc.start(t0); osc.stop(t0+dur+0.03);
+}
+// A filtered burst of noise — the workhorse for whooshes, cracks and grit.
+function noise({dur=0.12, v=0.2, type='lowpass', freq=1800, freqEnd, Q=0.8, delay=0, wet=0, shape=1.5}){
+  if(!SETTINGS.sfx) return;
+  ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime + delay;
+  const n = Math.max(1, Math.floor(actx.sampleRate*dur));
+  const buf = actx.createBuffer(1,n,actx.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<n;i++){ const x=i/n; d[i] = (Math.random()*2-1) * Math.pow(1-x, shape); }
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const filt = actx.createBiquadFilter(); filt.type = type; filt.Q.value = Q;
+  filt.frequency.setValueAtTime(freq, t0);
+  if(freqEnd) filt.frequency.exponentialRampToValueAtTime(Math.max(40,freqEnd), t0+dur);
+  const gain = actx.createGain();
+  const gv = Math.max(0.0002, vol(v));
+  gain.gain.setValueAtTime(gv, t0);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+  src.connect(filt); filt.connect(gain);
+  outSend(gain, wet);
+  src.start(t0); src.stop(t0+dur+0.03);
+}
+// Sub-bass "weight" — footfalls, bodies dropping, heavy impacts.
+function thump(freq=90, dur=0.22, v=0.3, delay=0, wet=0.15){
+  if(!SETTINGS.sfx) return;
+  ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime + delay;
+  const osc = actx.createOscillator(), gain = actx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(28,freq*0.35), t0+dur);
+  const gv = Math.max(0.0002, vol(v));
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gv, t0+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+  osc.connect(gain);
+  outSend(gain, wet);
+  osc.start(t0); osc.stop(t0+dur+0.03);
+}
+// A guttural, throaty growl (vibrato sawtooth through a formant-ish
+// bandpass) — used for orc pain/death and player pain, in place of a beep.
+function growl({freq=150, dur=0.32, v=0.2, delay=0, wet=0.2, riseFall=true}){
+  if(!SETTINGS.sfx) return;
+  ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime + delay;
+  const osc = actx.createOscillator(); osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(freq, t0);
+  if(riseFall){
+    osc.frequency.linearRampToValueAtTime(freq*1.4, t0+dur*0.35);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40,freq*0.5), t0+dur);
+  } else {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40,freq*0.7), t0+dur);
+  }
+  const lfo = actx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 30;
+  const lfoGain = actx.createGain(); lfoGain.gain.value = freq*0.16;
+  lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+  const filt = actx.createBiquadFilter(); filt.type = 'bandpass'; filt.frequency.value = freq*3.1; filt.Q.value = 1.3;
+  const gain = actx.createGain();
+  const gv = Math.max(0.0002, vol(v));
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gv, t0+0.035);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+  osc.connect(filt); filt.connect(gain);
+  outSend(gain, wet);
+  osc.start(t0); lfo.start(t0);
+  osc.stop(t0+dur+0.03); lfo.stop(t0+dur+0.03);
+}
+
+// Air cut by a fast blade: a filtered noise "whoosh" plus a bright
+// metallic overtone that dives in pitch, like real sword recordings.
+function bladeWhoosh(intensity=1, pitch=1){
+  noise({dur:0.15, v:0.26*intensity, type:'bandpass', freq:5400*pitch, freqEnd:1050, Q:1.3, shape:1.3, wet:0.06});
+  tone({freq:2900*pitch, dur:0.1, type:'triangle', v:0.09*intensity, glide:640*pitch, wet:0.05});
+}
+// Blade striking flesh/armor: metallic ring + a gritty crunch + sub-thump
+// for weight, so hits feel physical instead of chiptune-thin.
+function bladeImpact(intensity=1){
+  tone({freq:1600, dur:0.05, type:'triangle', v:0.15*intensity, glide:500, wet:0.09});
+  noise({dur:0.09, v:0.28*intensity, type:'bandpass', freq:2600, freqEnd:480, Q:1.1, shape:1.6, delay:0.012, wet:0.12});
+  thump(85, 0.16, 0.22*intensity, 0.02, 0.14);
+  tone({freq:200, dur:0.09, type:'sawtooth', v:0.12*intensity, glide:65, delay:0.02, wet:0.06});
+}
+// A dramatic low brass war-horn: vibrato sawtooth through a rising
+// low-pass sweep, with a deep drum thump under it.
+function warHorn(v=1){
+  if(!SETTINGS.sfx) return; ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime;
+  const osc = actx.createOscillator(); osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(88, t0);
+  osc.frequency.exponentialRampToValueAtTime(150, t0+0.5);
+  const lfo = actx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 5.5;
+  const lfoGain = actx.createGain(); lfoGain.gain.value = 4;
+  lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+  const filt = actx.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 2;
+  filt.frequency.setValueAtTime(280, t0);
+  filt.frequency.linearRampToValueAtTime(900, t0+0.4);
+  const gain = actx.createGain();
+  const gv = Math.max(0.0002, vol(0.24*v));
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gv, t0+0.09);
+  gain.gain.setValueAtTime(gv, t0+0.55);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+0.85);
+  osc.connect(filt); filt.connect(gain);
+  outSend(gain, 0.4);
+  osc.start(t0); lfo.start(t0);
+  osc.stop(t0+0.9); lfo.stop(t0+0.9);
+}
+// A descending, dread-filled drone for defeat — filtered sawtooth
+// falling almost an octave and a half, tailed by the reverb send.
+function deathDrone(v=1){
+  if(!SETTINGS.sfx) return; ensureAudio(); if(!actx) return;
+  const t0 = actx.currentTime;
+  const osc = actx.createOscillator(); osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(200, t0);
+  osc.frequency.exponentialRampToValueAtTime(45, t0+1.1);
+  const filt = actx.createBiquadFilter(); filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(900, t0);
+  filt.frequency.exponentialRampToValueAtTime(180, t0+1.1);
+  const gain = actx.createGain();
+  const gv = Math.max(0.0002, vol(0.2*v));
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gv, t0+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+1.2);
+  osc.connect(filt); filt.connect(gain);
+  outSend(gain, 0.5);
+  osc.start(t0); osc.stop(t0+1.25);
+}
+
+const SFX = {
+  swing: ()=>bladeWhoosh(1,1),
+  hit: ()=>bladeImpact(1),
+  // A death has extra weight: the killing blow, a throaty last growl,
+  // a fading whoosh as the body drops, then a body-thud + settling dust.
+  orcDeath: ()=>{
+    bladeImpact(1.3);
+    growl({freq:150, dur:0.4, v:0.24, delay:0.02, wet:0.3});
+    setTimeout(()=>bladeWhoosh(0.5,0.65), 40);
+    thump(70, 0.35, 0.28, 0.09, 0.32);
+    noise({dur:0.5, v:0.1, type:'lowpass', freq:600, freqEnd:150, shape:2.2, delay:0.1, wet:0.4});
+  },
+  // Player pain: a lighter hit plus a pained grunt rather than a clean clang.
+  playerHurt: ()=>{
+    bladeImpact(0.5);
+    growl({freq:220, dur:0.22, v:0.16, delay:0.01, wet:0.14, riseFall:false});
+  },
+  // Sparkling three-note ascending chime with shimmer.
+  pickup: ()=>{
+    tone({freq:660, dur:0.09, type:'triangle', v:0.14, glide:960, wet:0.18});
+    setTimeout(()=>tone({freq:990, dur:0.11, type:'sine', v:0.12, glide:1380, wet:0.24}), 55);
+    setTimeout(()=>tone({freq:1320, dur:0.14, type:'sine', v:0.08, wet:0.32}), 105);
+  },
+  // Whoosh into a rising heroic arpeggio with shimmer.
+  skillUnlock: ()=>{
+    bladeWhoosh(0.65,1.2);
+    [660,880,1100,1320].forEach((f,i)=> setTimeout(()=>tone({freq:f, dur:0.16, type:'triangle', v:0.13, wet:0.3}), 90+i*70));
+  },
+  // Fast doppler-style double-whoosh with a burst of wind noise.
+  dash: ()=>{
+    bladeWhoosh(0.9,1.3);
+    setTimeout(()=>bladeWhoosh(0.5,1.6), 40);
+    noise({dur:0.12, v:0.12, type:'highpass', freq:2200, shape:1.0, wet:0.06});
+  },
+  // Four spinning slashes accelerating in pitch, capped by a heavy final
+  // blow and a low pained growl.
+  whirlwind: ()=>{
+    [[1.2,0.8,0],[1.05,1.0,55],[0.9,1.2,110],[0.75,1.4,165]].forEach(([i,p,d])=> setTimeout(()=>bladeWhoosh(i,p), d));
+    setTimeout(()=>{ bladeImpact(0.95); growl({freq:130, dur:0.3, v:0.16, wet:0.25}); }, 190);
+  },
+  // Warm, spaced major-third bell tones with a long reverb tail.
+  heal: ()=>{
+    tone({freq:480, dur:0.18, type:'sine', v:0.13, wet:0.35});
+    setTimeout(()=>tone({freq:600, dur:0.22, type:'sine', v:0.12, wet:0.4}), 70);
+    setTimeout(()=>tone({freq:760, dur:0.3, type:'triangle', v:0.1, wet:0.45}), 140);
+  },
+  // A real war-horn blast to open the wave, drum thump, then blades ready.
+  waveStart: ()=>{
+    warHorn(1);
+    setTimeout(()=>thump(60,0.3,0.22,0,0.2), 80);
+    setTimeout(()=>bladeWhoosh(0.45,0.7), 420);
+  },
+  // Final blow, then a dread low drone falling away with a body-thud.
+  gameOver: ()=>{
+    bladeImpact(0.85);
+    setTimeout(()=>deathDrone(1), 60);
+    setTimeout(()=>thump(55,0.5,0.2,0,0.4), 120);
+  },
+  // Crisp, dry UI tick — deliberately reverb-free so menus stay snappy.
+  click: ()=>tone({freq:1000, dur:0.035, type:'triangle', v:0.09, glide:1400, wet:0}),
+};
+
+// -------------------- Settings --------------------
+const SETTINGS = {
+  difficulty: 'normal', // easy | normal | hard
+  screenShake: true,
+  damageNumbers: true,
+  sfx: true,
+  sfxVolume: 0.6,
+};
+const DIFF_MULT = {
+  easy:   { orcHp:0.75, orcDmg:0.7,  spawnRate:0.85, orcSpeed:0.9 },
+  normal: { orcHp:1,    orcDmg:1,    spawnRate:1,    orcSpeed:1 },
+  hard:   { orcHp:1.35, orcDmg:1.35, spawnRate:1.2,  orcSpeed:1.12 },
+};
+
+// -------------------- Input --------------------
+const keys = {};
+let attackPressed = false, dashPressed = false, whirlwindPressed = false, secondWindPressed = false, pausePressed = false;
+window.addEventListener('keydown', e=>{
+  keys[e.code] = true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if(e.code==='KeyJ' || e.code==='Space') attackPressed = true;
+  if(e.code==='ShiftLeft' || e.code==='ShiftRight') dashPressed = true;
+  if(e.code==='KeyE') whirlwindPressed = true;
+  if(e.code==='KeyQ') secondWindPressed = true;
+  if(e.code==='Escape') pausePressed = true;
+});
+window.addEventListener('keyup', e=>{ keys[e.code] = false; });
+function dirDown(){
+  let dx=0, dy=0;
+  if(keys['KeyA']||keys['ArrowLeft']) dx-=1;
+  if(keys['KeyD']||keys['ArrowRight']) dx+=1;
+  if(keys['KeyW']||keys['ArrowUp']) dy-=1;
+  if(keys['KeyS']||keys['ArrowDown']) dy+=1;
+  return {dx,dy};
+}
+
+// -------------------- Arena bounds --------------------
+// The world is no longer bounded. Coordinates can grow indefinitely.
+// The camera follows the player, keeping the player centered on screen.
+const WORLD = { tile:46 };
+const camera = { x: W/2, y: H/2 };
+let optimizationFrame = 0;
+
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+
+function separateOrcs(){
+  optimizationFrame++;
+  if((optimizationFrame & 1) === 1) return;
+  const cellSize = 48;
+  const minDist = 28;
+  const grid = new Map();
+
+  for(const o of orcs){
+    if(o.dead) continue;
+
+    const cx = Math.floor(o.x / cellSize);
+    const cy = Math.floor(o.y / cellSize);
+    const key = cx + ',' + cy;
+
+    if(!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(o);
+  }
+
+  for(const [key, bucket] of grid){
+    const parts = key.split(',');
+    const cx = parseInt(parts[0]);
+    const cy = parseInt(parts[1]);
+
+    for(let ox=-1; ox<=1; ox++){
+      for(let oy=-1; oy<=1; oy++){
+        const neighbor = grid.get((cx+ox)+','+(cy+oy));
+        if(!neighbor) continue;
+
+        for(let i=0;i<bucket.length;i++){
+          const a = bucket[i];
+
+          for(let j=0;j<neighbor.length;j++){
+            const b = neighbor[j];
+
+            if(a===b) continue;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d2 = dx*dx + dy*dy;
+
+            if(d2 <= 0.0001 || d2 > minDist*minDist) continue;
+
+            const d = Math.sqrt(d2);
+            const overlap = (minDist - d) * 0.35;
+
+            const nx = dx / d;
+            const ny = dy / d;
+
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+          }
+        }
+      }
+    }
+  }
+}
+
+function updateCamera(){
+  camera.x = player.x;
+  camera.y = player.y;
+}
+function dist(ax,ay,bx,by){ return Math.hypot(ax-bx, ay-by); }
+
+// -------------------- Skills config --------------------
+const SKILLS = {
+  dash:       { unlockLevel: 2, cooldown: 3.2, key:'SHIFT', name:'Dash' },
+  whirlwind:  { unlockLevel: 4, cooldown: 6.5, key:'E',     name:'Whirlwind' },
+  secondwind: { unlockLevel: 6, cooldown: 15,  key:'Q',     name:'Second Wind' },
+};
+const skillState = {
+  dash:       { cd:0, unlocked:false, announced:false },
+  whirlwind:  { cd:0, unlocked:false, announced:false },
+  secondwind: { cd:0, unlocked:false, announced:false },
+};
+
+// -------------------- Player --------------------
+const ATTACK_ANIMS = ['attack1','attack2','attack3'];
+const player = {
+  x: W/2, y: H/2, facing: 1,
+  baseSpeed: 165, speed:165,
+  hp: 100, maxHp: 100,
+  state: 'idle',
+  anim: new Animator(IMAGES.soldier, SOLDIER_FRAMES, SOLDIER_FPS),
+  attackIndex: -1, attackCooldown: 0, hurtTimer: 0, invuln: 0, hitThisSwing: false, dead:false,
+  lastMoveDx:1, lastMoveDy:0,
+  timeSinceHit: 999,
+  dmgMultiplier: 1, dmgBoostTimer: 0,
+  speedBoostTimer: 0,
+  shieldTimer: 0,
+  dashTimer: 0, dashDX:0, dashDY:0, dashHitOrcs: new Set(),
+  whirlwindTimer: 0,
+  level: 1, xp: 0, xpToNext: 40,
+  powerups: {
+    damage: 0,
+    attackSpeed: 0,
+    moveSpeed: 0,
+    maxHp: 0,
+    armor: 0,
+    lifesteal: 0,
+    range: 0,
+    crit: 0,
+  },
+};
+
+function playerAttackHitboxActive(){
+  const a = player.anim;
+  if(player.state !== 'attack') return false;
+  const total = SOLDIER_FRAMES[a.anim];
+  const mid = Math.floor(total*0.45), midEnd = Math.floor(total*0.8);
+  return a.frame>=mid && a.frame<=midEnd;
+}
+
+// -------------------- Orcs --------------------
+let orcs = [];
+let orcIdSeq = 1;
+function spawnOrc(){
+  const dm = DIFF_MULT[SETTINGS.difficulty];
+  // Spawn just outside the visible area, around the player, so enemies
+  // continue appearing naturally no matter how far the player travels.
+  const angle = Math.random()*Math.PI*2;
+  const distance = rand(Math.max(W,H)*0.72, Math.max(W,H)*1.02);
+  const x = player.x + Math.cos(angle)*distance;
+  const y = player.y + Math.sin(angle)*distance;
+  orcs.push({
+    id: orcIdSeq++, x, y, facing: x < player.x ? 1 : -1,
+    speed: (62 + Math.random()*28 + player.level*2) * dm.orcSpeed,
+    hp: (30 + player.level*6) * dm.orcHp, maxHp: (30 + player.level*6) * dm.orcHp,
+    state: 'walk', anim: new Animator(IMAGES.orc, ORC_FRAMES, ORC_FPS),
+    attackCooldown: rand(0.4,1.2), hurtTimer: 0, dead:false, removeTimer:0,
+    knockX:0, knockY:0, _hitDone:false,
+  });
+}
+
+// -------------------- Power-ups --------------------
+const POWERUP_TYPES = [
+  { id:'heal',  color:'#c1443c', glyph:'+', weight:34, label:'Heal' },
+  { id:'speed', color:'#4f8fd4', glyph:'>', weight:24, label:'Haste' },
+  { id:'dmg',   color:'#e8a33d', glyph:'^', weight:24, label:'Fury' },
+  { id:'shield',color:'#5fb8b0', glyph:'o', weight:18, label:'Aegis' },
+];
+function pickPowerupType(){
+  const total = POWERUP_TYPES.reduce((s,p)=>s+p.weight,0);
+  let r = Math.random()*total;
+  for(const p of POWERUP_TYPES){ if(r<p.weight) return p; r -= p.weight; }
+  return POWERUP_TYPES[0];
+}
+let pickups = [];
+const PICKUP_DROP_CHANCE = 0.22;
+function maybeDropPickup(x,y){
+  if(Math.random() < PICKUP_DROP_CHANCE){
+    if(pickups.length > 80) return;
+  pickups.push({ x, y, type: pickPowerupType(), life: 15, bob: Math.random()*10 });
+  }
+}
+function applyPowerup(type){
+  SFX.pickup();
+  spawnFloatText(player.x, player.y-70, type.label+'!', type.color);
+  switch(type.id){
+    case 'heal':
+      player.hp = Math.min(player.maxHp, player.hp + 28);
+      updateHpBar();
+      break;
+    case 'speed':
+      player.speedBoostTimer = 8;
+      break;
+    case 'dmg':
+      player.dmgBoostTimer = 8;
+      break;
+    case 'shield':
+      player.shieldTimer = 4;
+      break;
+  }
+}
+
+// -------------------- XP orbs --------------------
+let xpOrbs = [];
+function spawnXpOrb(x,y){
+  const amount = 8 + Math.floor(player.level*2.2);
+  if(xpOrbs.length > 250) return;
+  xpOrbs.push({ x, y, amount, life: 8, bob: Math.random()*10 });
+}
+function updateXpOrbs(dt){
+  for(const o of xpOrbs){
+    o.life -= dt; o.bob += dt*4.5;
+    if(player.dead) continue;
+    const d = dist(o.x,o.y,player.x,player.y);
+    if(d < 130){
+      // magnetize toward the player
+      const dx = player.x-o.x, dy = player.y-o.y, len = Math.hypot(dx,dy)||1;
+      const pull = 260 * (1 - Math.min(1,d/130));
+      o.x += (dx/len)*pull*dt; o.y += (dy/len)*pull*dt;
+    }
+    if(d < 22){
+      SFX.pickup();
+      grantXP(o.amount);
+      o.life = -1;
+    }
+  }
+  xpOrbs = xpOrbs.filter(o=>o.life>0);
+}
+function drawXpOrbs(){
+  for(const o of xpOrbs){
+    const bob = Math.sin(o.bob)*3;
+    const fade = o.life < 1.2 ? Math.max(0,o.life/1.2) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const glow = ctx.createRadialGradient(o.x,o.y+bob,1,o.x,o.y+bob,18);
+    glow.addColorStop(0,'rgba(95,184,176,0.85)'); glow.addColorStop(1,'rgba(95,184,176,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(o.x,o.y+bob,18,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#5fb8b0';
+    ctx.beginPath();
+    ctx.moveTo(o.x, o.y+bob-7); ctx.lineTo(o.x+6, o.y+bob); ctx.lineTo(o.x, o.y+bob+7); ctx.lineTo(o.x-6, o.y+bob);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#1c1509'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// -------------------- Floating damage / text numbers --------------------
+let floatTexts = [];
+function spawnFloatText(x,y,text,color,big){
+  if(floatTexts.length > 80) floatTexts.shift();
+  floatTexts.push({ x, y, text, color: color||'#e8dcc0', life:0.9, vy:-42, big:!!big });
+}
+
+// -------------------- Slash / thrust line effects (visual only) --------------------
+let slashEffects = [];
+function spawnSlash(x1,y1,x2,y2,color){
+  if(slashEffects.length > 40) slashEffects.shift();
+  slashEffects.push({ x1, y1, x2, y2, life:0.22, maxLife:0.22, color: color||'#e8dcc0' });
+}
+function updateSlashEffects(dt){
+  for(const s of slashEffects) s.life -= dt;
+  slashEffects = slashEffects.filter(s=>s.life>0);
+}
+function drawSlashEffects(){
+  for(const s of slashEffects){
+    const t = 1 - Math.max(0, s.life/s.maxLife); // 0 -> 1 as it ages
+    ctx.save();
+    // the streak travels outward from the player toward the strike point,
+    // then the whole line fades once it's fully extended
+    const reach = Math.min(1, t*2.4);
+    const tipX = s.x1 + (s.x2-s.x1)*reach;
+    const tipY = s.y1 + (s.y2-s.y1)*reach;
+    const fade = 1 - Math.max(0, (t-0.4)/0.6);
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.strokeStyle = s.color;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#fff';
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade)) * 0.7;
+    ctx.stroke();
+    // bright spark at the leading tip
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 4, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+// shortest distance from point (px,py) to the segment (x1,y1)-(x2,y2)
+function distToSegment(px,py,x1,y1,x2,y2){
+  const dx = x2-x1, dy = y2-y1;
+  const lenSq = dx*dx + dy*dy;
+  let t = lenSq > 0 ? ((px-x1)*dx + (py-y1)*dy) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + t*dx, cy = y1 + t*dy;
+  return Math.hypot(px-cx, py-cy);
+}
+
+
+// -------------------- Level-up Power Choices --------------------
+const LEVEL_POWERUPS = [
+  {
+    id:'blade',
+    name:'Tempered Blade',
+    glyph:'⚔',
+    color:'#e8a33d',
+    desc:'+15% sword damage. Stacks every time you choose it.',
+    apply(){
+      player.powerups.damage++;
+      player.dmgMultiplier += 0.15;
+    }
+  },
+  {
+    id:'swift',
+    name:'Swift Arms',
+    glyph:'»',
+    color:'#d6c27a',
+    desc:'Attack 12% faster. Stacks every time you choose it.',
+    apply(){
+      player.powerups.attackSpeed++;
+    }
+  },
+  {
+    id:'vigor',
+    name:'Battle Vigor',
+    glyph:'♥',
+    color:'#c1443c',
+    desc:'+20 maximum HP and heal 20 HP immediately.',
+    apply(){
+      player.powerups.maxHp++;
+      player.maxHp += 20;
+      player.hp = Math.min(player.maxHp, player.hp + 20);
+      updateHpBar();
+    }
+  },
+  {
+    id:'haste',
+    name:'Fleetfoot',
+    glyph:'>',
+    color:'#4f8fd4',
+    desc:'+10% movement speed. Stacks every time you choose it.',
+    apply(){
+      player.powerups.moveSpeed++;
+      player.baseSpeed *= 1.10;
+    }
+  },
+  {
+    id:'guard',
+    name:'Iron Guard',
+    glyph:'O',
+    color:'#5fb8b0',
+    desc:'Take 12% less damage from orcs. Stacks every time you choose it.',
+    apply(){
+      player.powerups.armor++;
+    }
+  },
+  {
+    id:'reach',
+    name:'Long Edge',
+    glyph:'—',
+    color:'#b99b6b',
+    desc:'Increase sword attack range by 10%. Stacks every time you choose it.',
+    apply(){
+      player.powerups.range++;
+    }
+  },
+  {
+    id:'blood',
+    name:'Blood Drinker',
+    glyph:'✚',
+    color:'#b64b45',
+    desc:'Heal for 3% of sword damage dealt.',
+    apply(){
+      player.powerups.lifesteal++;
+    }
+  },
+  {
+    id:'crit',
+    name:'Executioner',
+    glyph:'✦',
+    color:'#f0c15a',
+    desc:'8% chance for sword hits to deal double damage.',
+    apply(){
+      player.powerups.crit++;
+    }
+  },
+  {
+    id:'berserker',
+    name:'Berserker',
+    glyph:'!',
+    color:'#d9573f',
+    desc:'+10% damage, but you take 5% more damage.',
+    apply(){
+      player.powerups.berserker = (player.powerups.berserker||0) + 1;
+      player.dmgMultiplier *= 1.10;
+    }
+  },
+  {
+    id:'warcry',
+    name:'War Cry',
+    glyph:'!',
+    color:'#e8a33d',
+    desc:'Deal +25% damage for 5 seconds after every level-up.',
+    apply(){
+      player.powerups.warcry = (player.powerups.warcry||0) + 1;
+      player.warcryTimer = 5;
+    }
+  },
+  {
+    id:'fortitude',
+    name:'Fortitude',
+    glyph:'H',
+    color:'#9b9b83',
+    desc:'+35 maximum HP and fully restore 10% of your max HP.',
+    apply(){
+      player.powerups.fortitude = (player.powerups.fortitude||0) + 1;
+      player.maxHp += 35;
+      player.hp = Math.min(player.maxHp, player.hp + player.maxHp*0.10);
+      updateHpBar();
+    }
+  },
+  {
+    id:'vampire',
+    name:'Vampiric Edge',
+    glyph:'V',
+    color:'#9e3c55',
+    desc:'Heal for an additional 2% of sword damage dealt.',
+    apply(){
+      player.powerups.vampire = (player.powerups.vampire||0) + 1;
+    }
+  },
+  {
+    id:'execution',
+    name:'Keen Edge',
+    glyph:'X',
+    color:'#f0c15a',
+    desc:'+5% critical-hit chance.',
+    apply(){
+      player.powerups.crit = (player.powerups.crit||0) + 0.625;
+    }
+  },
+  {
+    id:'armorPierce',
+    name:'Armor Breaker',
+    glyph:'P',
+    color:'#c18b50',
+    desc:'Sword attacks deal +8% damage to armored enemies.',
+    apply(){
+      player.powerups.armorPierce = (player.powerups.armorPierce||0) + 1;
+    }
+  },
+  {
+    id:'wideArc',
+    name:'Wide Arc',
+    glyph:'C',
+    color:'#d6c27a',
+    desc:'Sword hit range increases by 15%.',
+    apply(){
+      player.powerups.range = (player.powerups.range||0) + 1.5;
+    }
+  },
+  {
+    id:'momentum',
+    name:'Momentum',
+    glyph:'»',
+    color:'#6aa6d8',
+    desc:'Moving continuously makes you 4% faster, stacking up to 5 times.',
+    apply(){
+      player.powerups.momentum = (player.powerups.momentum||0) + 1;
+    }
+  },
+  {
+    id:'quickstep',
+    name:'Quickstep',
+    glyph:'>>',
+    color:'#7fb6d8',
+    desc:'Dash cooldown is reduced by 10%.',
+    apply(){
+      player.powerups.quickstep = (player.powerups.quickstep||0) + 1;
+    }
+  },
+  {
+    id:'cyclone',
+    name:'Cyclone Blade',
+    glyph:'@',
+    color:'#b99b6b',
+    desc:'Whirlwind deals 12% more damage.',
+    apply(){
+      player.powerups.cyclone = (player.powerups.cyclone||0) + 1;
+    }
+  },
+  {
+    id:'secondHeart',
+    name:'Second Heart',
+    glyph:'♥',
+    color:'#c1443c',
+    desc:'Gain +1 revive charge. Revives you once at 30% HP.',
+    apply(){
+      player.powerups.revive = (player.powerups.revive||0) + 1;
+    }
+  },
+  {
+    id:'battleFocus',
+    name:'Battle Focus',
+    glyph:'◎',
+    color:'#d4b56b',
+    desc:'Critical hits deal 15% more damage.',
+    apply(){
+      player.powerups.battleFocus = (player.powerups.battleFocus||0) + 1;
+    }
+  },
+  {
+    id:'bloodlust',
+    name:'Bloodlust',
+    glyph:'†',
+    color:'#b84a43',
+    desc:'After killing an orc, gain 8% attack speed for 3 seconds.',
+    apply(){
+      player.powerups.bloodlust = (player.powerups.bloodlust||0) + 1;
+    }
+  },
+  {
+    id:'heavyBlade',
+    name:'Heavy Blade',
+    glyph:'◆',
+    color:'#a8a8a8',
+    desc:'+20% sword damage, but attacks are 8% slower.',
+    apply(){
+      player.powerups.heavyBlade = (player.powerups.heavyBlade||0) + 1;
+      player.dmgMultiplier *= 1.20;
+    }
+  },
+  {
+    id:'ironWill',
+    name:'Iron Will',
+    glyph:'I',
+    color:'#7d9b9b',
+    desc:'Reduce damage taken by another 6%.',
+    apply(){
+      player.powerups.ironWill = (player.powerups.ironWill||0) + 1;
+    }
+  },
+  {
+    id:'vitality',
+    name:'Vitality',
+    glyph:'+',
+    color:'#8db36b',
+    desc:'Increase healing received by 15%.',
+    apply(){
+      player.powerups.vitality = (player.powerups.vitality||0) + 1;
+    }
+  },
+  {
+    id:'reach',
+    name:'Longsword',
+    glyph:'—',
+    color:'#b7a27b',
+    desc:'Sword attacks reach 12% farther.',
+    apply(){
+      player.powerups.range = (player.powerups.range||0) + 1.2;
+    }
+  },
+  {
+    id:'adrenaline',
+    name:'Adrenaline',
+    glyph:'A',
+    color:'#d66b48',
+    desc:'Below 40% HP, gain 20% attack speed.',
+    apply(){
+      player.powerups.adrenaline = (player.powerups.adrenaline||0) + 1;
+    }
+  },
+  {
+    id:'thorns',
+    name:'Spiked Armor',
+    glyph:'♢',
+    color:'#7f8f8a',
+    desc:'Enemies that hit you take 15% of the damage they dealt.',
+    apply(){
+      player.powerups.thorns = (player.powerups.thorns||0) + 1;
+    }
+  },
+  {
+    id:'fortune',
+    name:'Battle Fortune',
+    glyph:'★',
+    color:'#d8b34d',
+    desc:'Gain 20% more XP from defeated orcs.',
+    apply(){
+      player.powerups.fortune = (player.powerups.fortune||0) + 1;
+    }
+  }
+
+];
+
+let levelUpChoices = [];
+let pendingLevelUps = 0;
+
+function getLevelUpChoices(){
+  const pool = [...LEVEL_POWERUPS];
+  const picks = [];
+  while(picks.length < 3 && pool.length){
+    const i = Math.floor(Math.random()*pool.length);
+    picks.push(pool.splice(i,1)[0]);
+  }
+  return picks;
+}
+
+function showLevelUpChoice(){
+  if(pendingLevelUps <= 0) return;
+  levelUpChoices = getLevelUpChoices();
+  appState = 'levelup';
+  running = false;
+  overlay.classList.remove('hidden');
+
+  overlay.innerHTML = `
+    <div class="levelup-choice-wrap">
+      <h2>Choose Your Power</h2>
+      <div class="choice-sub">Level ${player.level} — choose 1 of 3 upgrades</div>
+      <div class="power-choice-grid">
+        ${levelUpChoices.map((p,i)=>`
+          <button class="power-choice" data-choice="${i}">
+            <span class="power-glyph" style="color:${p.color}">${p.glyph}</span>
+            <span class="power-name">${p.name}</span>
+            <span class="power-desc">${p.desc}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  document.querySelectorAll('.power-choice').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const choice = levelUpChoices[Number(btn.dataset.choice)];
+      if(!choice) return;
+      choice.apply();
+      pendingLevelUps--;
+      SFX.skillUnlock();
+
+      if(pendingLevelUps > 0){
+        showLevelUpChoice();
+      } else {
+        overlay.classList.add('hidden');
+        appState = 'playing';
+        running = true;
+        lastTime = performance.now();
+      }
+    });
+  });
+}
+
+// -------------------- Leveling / spawning --------------------
+let spawnTimer = 0.6;
+let levelBannerTimer = 0;
+const MAX_ALIVE_ORCS = ()=> 4 + Math.floor(player.level*1.2);
+
+function xpForLevel(lvl){
+  // Each new level requires more XP than the previous one.
+  // Starts at 40 XP and ramps upward progressively.
+  return Math.round(40 * Math.pow(1.12, lvl - 1) + (lvl - 1) * 8);
+}
+
+function grantXP(amount){
+  amount *= (1 + 0.20 * (player.powerups?.fortune||0));
+  player.xp += amount;
+  while(player.xp >= player.xpToNext){
+    player.xp -= player.xpToNext;
+    player.level++;
+    player.xpToNext = xpForLevel(player.level);
+    onLevelUp();
+  }
+  updateXpBar();
+  if(pendingLevelUps > 0 && appState === 'playing'){
+    showLevelUpChoice();
+  }
+}
+
+function onLevelUp(){
+  showLevelBanner('Level ' + player.level);
+  document.getElementById('levelVal').textContent = player.level;
+  SFX.waveStart();
+  checkSkillUnlocks();
+  pendingLevelUps++;
+  if((player.powerups?.warcry||0)>0) player.warcryTimer = 5;
+}
+
+function checkSkillUnlocks(){
+  for(const key in SKILLS){
+    const cfg = SKILLS[key];
+    const st = skillState[key];
+    if(!st.unlocked && player.level >= cfg.unlockLevel){
+      st.unlocked = true;
+      setTimeout(()=>{
+        showSkillBanner(cfg.name + ' unlocked — press ' + cfg.key);
+        SFX.skillUnlock();
+      }, 900);
+    }
+  }
+}
+
+function showLevelBanner(text){
+  const el = document.getElementById('level-banner');
+  el.textContent = text; el.classList.add('show'); levelBannerTimer = 1.6;
+}
+function showSkillBanner(text){
+  const el = document.getElementById('skill-banner');
+  el.textContent = text; el.classList.add('show');
+  clearTimeout(showSkillBanner._t);
+  showSkillBanner._t = setTimeout(()=>el.classList.remove('show'), 2600);
+}
+
+// -------------------- Score / HUD --------------------
+let score = 0;
+function addScore(n){ score += n; document.getElementById('scoreVal').textContent = score; }
+function updateHpBar(){
+  const pct = Math.max(0, player.hp/player.maxHp*100);
+  const bar = document.getElementById('hpBar');
+  bar.style.width = pct + '%';
+  bar.classList.toggle('low', pct <= 30);
+}
+function updateOrcsLeft(){
+  const remaining = orcs.filter(o=>!o.dead).length;
+  document.getElementById('orcsLeft').textContent = remaining;
+}
+function updateXpBar(){
+  const pct = Math.max(0, Math.min(100, player.xp/player.xpToNext*100));
+  document.getElementById('xpBar').style.width = pct + '%';
+}
+
+// -------------------- App state machine --------------------
+let appState = 'menu'; // menu | options | playing | paused | gameover
+let optionsReturnTo = 'menu';
+let lastTime = 0;
+let killCount = 0;
+let screenShakeTimer = 0;
+
+const overlay = document.getElementById('overlay');
+const pauseBtn = document.getElementById('pauseBtn');
+
+function iconCanvas(kind, size){
+  const c = document.createElement('canvas');
+  c.width = 100; c.height = 100;
+  c.style.width = size+'px'; c.style.height = size+'px';
+  c.style.imageRendering = 'pixelated';
+  c.style.border = '2px solid var(--panel-edge)';
+  c.style.background = '#1a1208';
+  const cctx = c.getContext('2d');
+  cctx.imageSmoothingEnabled = false;
+  function draw(){
+    const img = kind==='soldier' ? IMAGES.soldier.idle : IMAGES.orc.idle;
+    if(img.complete && img.naturalWidth){ cctx.clearRect(0,0,100,100); cctx.drawImage(img,0,0,100,100,0,0,100,100); }
+    else requestAnimationFrame(draw);
+  }
+  draw();
+  return c;
+}
+
+function optionsPanelHTML(){
+  const d = SETTINGS.difficulty;
+  return `
+    <h2>Options</h2>
+    <div class="opt-panel">
+      <div class="opt-row">
+        <div class="opt-label">Difficulty</div>
+        <div class="seg-group" id="diffGroup">
+          <button class="seg-btn ${d==='easy'?'active':''}" data-v="easy">Easy</button>
+          <button class="seg-btn ${d==='normal'?'active':''}" data-v="normal">Normal</button>
+          <button class="seg-btn ${d==='hard'?'active':''}" data-v="hard">Hard</button>
+        </div>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">Screen Shake</div>
+        <div class="toggle ${SETTINGS.screenShake?'on':''}" id="toggleShake"><div class="knob"></div></div>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">Damage Numbers</div>
+        <div class="toggle ${SETTINGS.damageNumbers?'on':''}" id="toggleDmgNum"><div class="knob"></div></div>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">Sound Effects</div>
+        <div class="toggle ${SETTINGS.sfx?'on':''}" id="toggleSfx"><div class="knob"></div></div>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">SFX Volume</div>
+        <input type="range" id="volSlider" min="0" max="100" value="${Math.round(SETTINGS.sfxVolume*100)}">
+      </div>
+    </div>
+    <div class="btn-col">
+      <button class="game-btn" id="optBackBtn">Back</button>
+    </div>
+  `;
+}
+function wireOptionsPanel(){
+  document.querySelectorAll('#diffGroup .seg-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      SETTINGS.difficulty = btn.dataset.v;
+      SFX.click();
+      document.querySelectorAll('#diffGroup .seg-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+  const shakeT = document.getElementById('toggleShake');
+  shakeT.addEventListener('click', ()=>{ SETTINGS.screenShake = !SETTINGS.screenShake; shakeT.classList.toggle('on', SETTINGS.screenShake); SFX.click(); });
+  const dmgT = document.getElementById('toggleDmgNum');
+  dmgT.addEventListener('click', ()=>{ SETTINGS.damageNumbers = !SETTINGS.damageNumbers; dmgT.classList.toggle('on', SETTINGS.damageNumbers); SFX.click(); });
+  const sfxT = document.getElementById('toggleSfx');
+  sfxT.addEventListener('click', ()=>{ SETTINGS.sfx = !SETTINGS.sfx; sfxT.classList.toggle('on', SETTINGS.sfx); if(SETTINGS.sfx) SFX.click(); });
+  document.getElementById('volSlider').addEventListener('input', (e)=>{ SETTINGS.sfxVolume = e.target.value/100; });
+  document.getElementById('optBackBtn').addEventListener('click', ()=>{
+    SFX.click();
+    if(optionsReturnTo==='pause') showPauseScreen(); else showMainMenu();
+  });
+}
+
+function showMainMenu(){
+  appState = 'menu';
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `
+    <h1>ORCWATCH</h1>
+    <div class="sub">The orc horde is massing beyond the tree line. You are the last soldier holding this outpost. <b>Slay orcs to earn XP and level up.</b> Collect power-ups, unlock new skills, and cut them down before they cut you down.</div>
+    <div class="icons-row" id="iconRow"></div>
+    <div class="btn-col">
+      <button class="game-btn" id="startBtn">Sound the Horn</button>
+      <button class="game-btn secondary" id="optionsBtn">Options</button>
+    </div>
+  `;
+  const row = document.getElementById('iconRow');
+  const c1 = document.createElement('div'); c1.className='icon-cell';
+  c1.appendChild(iconCanvas('soldier',76)); const s1=document.createElement('span'); s1.textContent='YOU'; c1.appendChild(s1);
+  const c2 = document.createElement('div'); c2.className='icon-cell';
+  c2.appendChild(iconCanvas('orc',76)); const s2=document.createElement('span'); s2.textContent='ENEMY'; c2.appendChild(s2);
+  row.appendChild(c1); row.appendChild(c2);
+
+  document.getElementById('startBtn').addEventListener('click', ()=>{
+    SFX.click(); ensureAudio();
+    overlay.classList.add('hidden');
+    resetGame();
+    appState = 'playing';
+    running = true;
+    lastTime = performance.now();
+  });
+  document.getElementById('optionsBtn').addEventListener('click', ()=>{
+    SFX.click();
+    optionsReturnTo = 'menu';
+    showOptions();
+  });
+}
+
+function showOptions(){
+  appState = 'options';
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = optionsPanelHTML();
+  wireOptionsPanel();
+}
+
+function showPauseScreen(){
+  appState = 'paused';
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `
+    <h2 style="color:var(--parchment)">Paused</h2>
+    <div class="btn-col">
+      <button class="game-btn" id="resumeBtn">Resume</button>
+      <button class="game-btn secondary" id="pauseOptBtn">Options</button>
+      <button class="game-btn secondary" id="quitBtn">Quit to Menu</button>
+    </div>
+  `;
+  document.getElementById('resumeBtn').addEventListener('click', ()=>{ SFX.click(); resumeGame(); });
+  document.getElementById('pauseOptBtn').addEventListener('click', ()=>{ SFX.click(); optionsReturnTo='pause'; showOptions(); });
+  document.getElementById('quitBtn').addEventListener('click', ()=>{ SFX.click(); running=false; showMainMenu(); });
+}
+
+function resumeGame(){
+  overlay.classList.add('hidden');
+  appState = 'playing';
+  lastTime = performance.now();
+}
+
+pauseBtn.addEventListener('click', ()=>{
+  if(appState==='playing'){ SFX.click(); appState='paused'; showPauseScreen(); }
+  else if(appState==='paused'){ SFX.click(); resumeGame(); }
+});
+
+let running = false;
+let gameOver = false;
+
+function resetGame(){
+  player.x = 0; player.y = 0;
+  camera.x = player.x; camera.y = player.y;
+  player.maxHp = 100; player.hp = player.maxHp;
+  player.state = 'idle'; player.anim.set('idle', true); player.facing = 1;
+  player.dead = false; player.invuln = 0; player.timeSinceHit = 999;
+  player.dmgMultiplier = 1; player.dmgBoostTimer = 0; player.speedBoostTimer = 0; player.shieldTimer = 0;
+  player.warcryTimer = 0; player.bloodlustTimer = 0;
+  player.powerups = {damage:0,attackSpeed:0,moveSpeed:0,maxHp:0,armor:0,lifesteal:0,range:0,crit:0,
+    berserker:0,warcry:0,fortitude:0,vampire:0,execution:0,armorPierce:0,wideArc:0,momentum:0,quickstep:0,
+    cyclone:0,revive:0,battleFocus:0,bloodlust:0,heavyBlade:0,ironWill:0,vitality:0,reach:0,adrenaline:0,thorns:0,fortune:0};
+  player.dashTimer = 0; player.whirlwindTimer = 0; player.dashHitOrcs.clear();
+  player.attackIndex = -1; player.attackCooldown = 0;
+  orcs = []; pickups = []; floatTexts = []; xpOrbs = []; slashEffects = [];
+  player.level = 1; player.xp = 0; player.xpToNext = xpForLevel(1);
+  score = 0; killCount = 0;
+  spawnTimer = 0.6; levelBannerTimer = 0;
+  document.getElementById('levelVal').textContent = player.level;
+  addScore(0); updateHpBar(); updateXpBar();
+  for(const k in skillState){ skillState[k].cd=0; skillState[k].unlocked=false; skillState[k].announced=false; }
+  gameOver = false;
+}
+
+function endGame(){
+  gameOver = true; running = false;
+  appState = 'gameover';
+  SFX.gameOver();
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `
+    <h1 style="color:var(--blood)">YOU HAVE FALLEN</h1>
+    <div class="sub">The outpost could not be held. You reached <b>Level ${player.level}</b> and felled <b>${killCount}</b> orcs.<br>Final Score: <b>${score}</b></div>
+    <div class="btn-col">
+      <button class="game-btn" id="retryBtn">Try Again</button>
+      <button class="game-btn secondary" id="menuBtn">Main Menu</button>
+    </div>
+  `;
+  document.getElementById('retryBtn').addEventListener('click', ()=>{
+    SFX.click();
+    overlay.classList.add('hidden');
+    resetGame(); appState='playing'; running = true; lastTime = performance.now();
+  });
+  document.getElementById('menuBtn').addEventListener('click', ()=>{ SFX.click(); showMainMenu(); });
+}
+
+// -------------------- Combat resolution --------------------
+function damagePlayer(amount){
+  if(player.invuln > 0 || player.dead) return;
+  if(player.shieldTimer > 0){
+    spawnFloatText(player.x, player.y-70, 'BLOCKED', '#5fb8b0');
+    return;
+  }
+  const dm = DIFF_MULT[SETTINGS.difficulty];
+  amount = amount * dm.orcDmg;
+  amount *= Math.pow(0.88, player.powerups.armor);
+  amount *= Math.pow(0.94, player.powerups.ironWill||0);
+  amount *= Math.pow(1.05, player.powerups.berserker||0);
+  player.hp -= amount;
+  player.invuln = 0.5;
+  player.hurtTimer = 0.35;
+  player.timeSinceHit = 0;
+  player.state = 'hurt';
+  player.anim.set('hurt', true);
+  SFX.playerHurt();
+  if(SETTINGS.damageNumbers) spawnFloatText(player.x, player.y-60, '-'+Math.round(amount), '#c1443c');
+  if(SETTINGS.screenShake) screenShakeTimer = 0.22;
+  updateHpBar();
+  if(player.hp <= 0){
+    player.hp = 0; player.dead = true; player.state = 'dead';
+    player.anim.set('death', true); updateHpBar();
+  }
+}
+
+function damageOrc(o, amount, isCrit){
+  if(o.dead) return;
+  const powerCrit = !isCrit && Math.random() < (0.08 * player.powerups.crit + 0.05 * (player.powerups.execution||0));
+  isCrit = !!isCrit || powerCrit;
+  if(powerCrit) amount *= 2;
+  amount *= (player.warcryTimer>0 ? (1 + 0.25*(player.powerups.warcry||0)) : 1);
+  amount = Math.round(amount * player.dmgMultiplier);
+  o.hp -= amount;
+
+  if(player.powerups.lifesteal > 0){
+    player.hp = Math.min(player.maxHp, player.hp + amount * (0.03 * player.powerups.lifesteal + 0.02 * (player.powerups.vampire||0)) * (1 + 0.15 * (player.powerups.vitality||0)));
+    updateHpBar();
+  }
+  o.hurtTimer = 0.22;
+  SFX.hit();
+  if(SETTINGS.damageNumbers) spawnFloatText(o.x, o.y-56, String(amount), isCrit?'#e8a33d':'#e8dcc0', isCrit);
+  if(o.hp <= 0){
+    o.dead = true; o.state = 'dead'; o.anim.set('death', true);
+    o.removeTimer = ORC_FRAMES.death / ORC_FPS.death + 0.3;
+    killCount++;
+    addScore(10 * player.level);
+    if((player.powerups.bloodlust||0)>0) player.bloodlustTimer = 3;
+    SFX.orcDeath();
+    spawnXpOrb(o.x, o.y);
+    maybeDropPickup(o.x, o.y);
+  } else {
+    o.state = 'hurt'; o.anim.set('hurt', true);
+    const kx = (o.x - player.x), ky = (o.y - player.y);
+    const len = Math.hypot(kx,ky) || 1;
+    o.knockX = (kx/len) * 60; o.knockY = (ky/len) * 60;
+  }
+}
+
+// -------------------- Skills logic --------------------
+function tryUseDash(){
+  const st = skillState.dash;
+  if(!st.unlocked || st.cd>0 || player.dead) return;
+  let dx = player.lastMoveDx, dy = player.lastMoveDy;
+  const len = Math.hypot(dx,dy)||1; dx/=len; dy/=len;
+  player.dashTimer = 0.18;
+  player.dashDX = dx; player.dashDY = dy;
+  player.dashHitOrcs.clear();
+  player.invuln = Math.max(player.invuln, 0.28);
+  st.cd = SKILLS.dash.cooldown;
+  SFX.dash();
+}
+function tryUseWhirlwind(){
+  const st = skillState.whirlwind;
+  if(!st.unlocked || st.cd>0 || player.dead) return;
+  player.whirlwindTimer = 0.5;
+  player.state = 'attack';
+  player.anim.set('attack3', true);
+  player.hitThisSwing = true; // suppress normal swing damage window
+  const range = 90;
+  for(const o of orcs){
+    if(o.dead) continue;
+    if(dist(player.x,player.y,o.x,o.y) < range){
+      damageOrc(o, 14 + player.level*2, true);
+      const kx=(o.x-player.x), ky=(o.y-player.y); const len=Math.hypot(kx,ky)||1;
+      o.knockX += (kx/len)*140; o.knockY += (ky/len)*140;
+    }
+  }
+  st.cd = SKILLS.whirlwind.cooldown;
+  SFX.whirlwind();
+  if(SETTINGS.screenShake) screenShakeTimer = 0.18;
+}
+function tryUseSecondWind(){
+  const st = skillState.secondwind;
+  if(!st.unlocked || st.cd>0 || player.dead) return;
+  player.hp = Math.min(player.maxHp, player.hp + 35);
+  player.dmgBoostTimer = Math.max(player.dmgBoostTimer, 6);
+  updateHpBar();
+  spawnFloatText(player.x, player.y-70, 'SECOND WIND', '#5fb8b0', true);
+  st.cd = SKILLS.secondwind.cooldown;
+  SFX.heal();
+}
+
+// -------------------- Update --------------------
+function playerAttackHitboxActiveCheck(){ return playerAttackHitboxActive(); }
+
+function updatePlayer(dt){
+  if(player.warcryTimer>0) player.warcryTimer = Math.max(0, player.warcryTimer-dt);
+  if(player.bloodlustTimer>0) player.bloodlustTimer = Math.max(0, player.bloodlustTimer-dt);
+
+  // timers
+  if(player.dmgBoostTimer>0){ player.dmgBoostTimer -= dt; if(player.dmgBoostTimer<=0) player.dmgMultiplier=1; else player.dmgMultiplier=1.5; } else player.dmgMultiplier=1;
+  if(player.speedBoostTimer>0) player.speedBoostTimer -= dt;
+  if(player.shieldTimer>0) player.shieldTimer -= dt;
+  for(const k in skillState){ if(skillState[k].cd>0) skillState[k].cd = Math.max(0, skillState[k].cd - dt); }
+
+  if(player.dead){ player.anim.update(dt); return; }
+  if(player.invuln>0) player.invuln -= dt;
+  player.timeSinceHit += dt;
+
+  // regeneration: after 4s without damage, slowly regen
+  if(player.timeSinceHit > 4 && player.hp < player.maxHp && player.hp > 0){
+    player.hp = Math.min(player.maxHp, player.hp + 6 * dt);
+    updateHpBar();
+  }
+
+  // dash movement overrides normal control briefly
+  if(player.dashTimer > 0){
+    player.dashTimer -= dt;
+    const dashSpeed = 620;
+    player.x += player.dashDX * dashSpeed * dt;
+    player.y += player.dashDY * dashSpeed * dt;
+    player.state='walk'; player.anim.set('walk');
+    player.anim.update(dt, 1.6);
+
+    // Dash damages every orc the player barrels through, once each per dash
+    const dashHitRange = 42;
+    const dashDamage = 8 + Math.floor(player.level*1.5);
+    for(const o of orcs){
+      if(o.dead || player.dashHitOrcs.has(o)) continue;
+      if(dist(player.x, player.y, o.x, o.y) < dashHitRange){
+        damageOrc(o, dashDamage);
+        player.dashHitOrcs.add(o);
+        const kx=(o.x-player.x), ky=(o.y-player.y); const len=Math.hypot(kx,ky)||1;
+        o.knockX += (kx/len)*110; o.knockY += (ky/len)*110;
+      }
+    }
+    return;
+  }
+
+  if(whirlwindPressed){ whirlwindPressed=false; tryUseWhirlwind(); }
+  if(secondWindPressed){ secondWindPressed=false; tryUseSecondWind(); }
+  if(dashPressed){ dashPressed=false; tryUseDash(); }
+
+  if(player.whirlwindTimer > 0){
+    player.whirlwindTimer -= dt;
+    player.anim.update(dt);
+    if(player.anim.finished || player.whirlwindTimer<=0){
+      player.whirlwindTimer = 0; player.state='idle'; player.anim.set('idle');
+    }
+    return;
+  }
+
+  if(player.state === 'hurt'){
+    player.hurtTimer -= dt; player.anim.update(dt);
+    if(player.hurtTimer <= 0){ player.state = 'idle'; player.anim.set('idle'); }
+    return;
+  }
+
+  if(player.state === 'attack'){
+    player.anim.update(dt);
+    if(playerAttackHitboxActiveCheck() && !player.hitThisSwing){
+      const rangeMul = Math.pow(1.10, player.powerups.range) * Math.pow(1.15, player.powerups.wideArc||0) * Math.pow(1.12, player.powerups.reach||0);
+      const swingType = ATTACK_ANIMS[player.attackIndex];
+
+      // Full aim direction (not just left/right facing) so reach-based
+      // attacks land consistently no matter which of the 4 directions
+      // (or diagonal) you were last moving/aiming.
+      let aimDx = player.lastMoveDx, aimDy = player.lastMoveDy;
+      let aimLen = Math.hypot(aimDx, aimDy);
+      if(aimLen < 0.001){ aimDx = player.facing; aimDy = 0; aimLen = 1; }
+      aimDx /= aimLen; aimDy /= aimLen;
+
+      // The long-range thrust auto-fires at whichever enemy is farthest
+      // out of easy reach, so aim it straight at that orc instead of just
+      // your last movement direction — guarantees it actually connects.
+      if(swingType === 'attack3'){
+        let target = null, targetDist = Infinity;
+        for(const o of orcs){
+          if(o.dead) continue;
+          const d = dist(player.x, player.y, o.x, o.y);
+          if(d < targetDist){ targetDist = d; target = o; }
+        }
+        if(target){
+          const tdx = target.x-player.x, tdy = target.y-player.y;
+          const tlen = Math.hypot(tdx,tdy) || 1;
+          aimDx = tdx/tlen; aimDy = tdy/tlen;
+          if(tdx !== 0) player.facing = tdx>0 ? 1 : -1;
+        }
+      }
+
+      if(swingType === 'attack2'){
+        // 2nd hit: AOE burst centered on the player — hits everything nearby at once
+        const range = 78 * rangeMul;
+        for(const o of orcs){
+          if(o.dead) continue;
+          if(dist(player.x, player.y, o.x, o.y) < range) damageOrc(o, 11 + Math.floor(Math.random()*5));
+        }
+      } else if(swingType === 'attack3'){
+        // 3rd hit: long reaching thrust — pierces along the whole line out
+        // to the tip, so it reliably lands on anything in its path, not
+        // just something standing exactly at the far end.
+        const reachDist = 460 * rangeMul;
+        const range = 42 * rangeMul;
+        const ex = player.x + aimDx*reachDist, ey = player.y + aimDy*reachDist;
+        // The hit-test line stays at ground level (matching orc.y so
+        // collision is accurate), but the drawn line is lifted up to
+        // roughly weapon/hand height so it visually comes from the sword,
+        // not from the character's feet.
+        const WEAPON_ANCHOR_Y = -70;
+        spawnSlash(player.x, player.y+WEAPON_ANCHOR_Y, ex, ey+WEAPON_ANCHOR_Y, '#e8dcc0');
+        for(const o of orcs){
+          if(o.dead) continue;
+          if(distToSegment(o.x, o.y, player.x, player.y, ex, ey) < range) damageOrc(o, 20 + Math.floor(Math.random()*8));
+        }
+      } else {
+        // 1st hit: tight close-range strike, hits hardest per target
+        const range = 46 * rangeMul;
+        const ex = player.x + aimDx*22, ey = player.y + aimDy*22;
+        for(const o of orcs){
+          if(o.dead) continue;
+          if(dist(ex,ey,o.x,o.y) < range) damageOrc(o, 18 + Math.floor(Math.random()*8));
+        }
+      }
+      player.hitThisSwing = true;
+    }
+    if(player.anim.finished){ player.state = 'idle'; player.anim.set('idle'); }
+    return;
+  }
+
+  const {dx,dy} = dirDown();
+  const moving = (dx!==0 || dy!==0);
+  const spdMul = (1 + (player.speedBoostTimer>0 ? 0.45 : 0)) * Math.pow(1.10, player.powerups.moveSpeed);
+  player.speed = player.baseSpeed * spdMul;
+  if(moving){
+    const len = Math.hypot(dx,dy) || 1;
+    player.x += (dx/len) * player.speed * dt;
+    player.y += (dy/len) * player.speed * dt;
+    if(dx !== 0) player.facing = dx>0 ? 1 : -1;
+    player.lastMoveDx = dx; player.lastMoveDy = dy;
+    player.state = 'walk'; player.anim.set('walk');
+  } else {
+    player.state = 'idle'; player.anim.set('idle');
+  }
+  player.anim.update(dt);
+
+  if(attackPressed && player.attackCooldown<=0){
+    attackPressed = false;
+    player.state = 'attack';
+    player.attackIndex = ATTACK_ANIMS.indexOf(pickAttackType());
+    player.anim.set(ATTACK_ANIMS[player.attackIndex], true);
+    player.hitThisSwing = false;
+    let attackRate = 0.12 * Math.pow(0.88, player.powerups.attackSpeed);
+    attackRate *= Math.pow(1.08, player.powerups.heavyBlade||0);
+    if(player.hp < player.maxHp*0.40) attackRate *= Math.pow(0.80, player.powerups.adrenaline||0);
+    attackRate *= Math.pow(0.92, player.bloodlustTimer>0 ? (player.powerups.bloodlust||0) : 0);
+    player.attackCooldown = Math.max(0.045, attackRate);
+    SFX.swing();
+  }
+  attackPressed = false;
+  if(player.attackCooldown>0) player.attackCooldown -= dt;
+}
+
+// Automatically pick which swing to throw based on the situation:
+// a far-off target gets the long-range thrust, a cluster of orcs gets
+// the AOE burst, and anything else gets the quick close-range strike.
+function pickAttackType(){
+  let nearestDist = Infinity;
+  let nearbyCount = 0;
+  for(const o of orcs){
+    if(o.dead) continue;
+    const d = dist(player.x, player.y, o.x, o.y);
+    if(d < nearestDist) nearestDist = d;
+    if(d < 78) nearbyCount++;
+  }
+  if(nearestDist === Infinity) return 'attack1';   // no orcs around, default strike
+  if(nearestDist > 100) return 'attack3';          // nearest enemy is far away — reach for it
+  if(nearbyCount >= 3) return 'attack2';           // surrounded — hit the whole group
+  return 'attack1';                                // close and manageable — quick strike
+}
+
+function updateOrc(o, dt){
+  if(o.dead){
+    o.anim.update(dt); o.removeTimer -= dt;
+    o.knockX *= 0.9; o.knockY *= 0.9;
+    o.x += o.knockX*dt; o.y += o.knockY*dt;
+    return;
+  }
+  if(o.hurtTimer > 0){
+    o.hurtTimer -= dt; o.anim.update(dt);
+    o.knockX *= 0.88; o.knockY *= 0.88;
+    o.x += o.knockX*dt; o.y += o.knockY*dt;
+    if(o.hurtTimer<=0){ o.state='walk'; o.anim.set('walk'); }
+    return;
+  }
+  const d = dist(o.x,o.y,player.x,player.y);
+  const ATTACK_RANGE = 46;
+  if(!player.dead && d < ATTACK_RANGE){
+    o.facing = o.x < player.x ? 1 : -1;
+    if(o.attackCooldown<=0){
+      o.state = Math.random()<0.5 ? 'attack1' : 'attack2';
+      o.anim.set(o.state, true);
+      o.attackCooldown = 1.1 + Math.random()*0.5;
+    }
+  } else if(o.state==='attack1' || o.state==='attack2'){
+    // finish swing
+  } else {
+    const dx = player.x - o.x, dy = player.y - o.y;
+    const len = Math.hypot(dx,dy) || 1;
+    o.x += (dx/len)*o.speed*dt; o.y += (dy/len)*o.speed*dt;
+    o.facing = dx>0 ? 1 : -1;
+    o.state = 'walk'; o.anim.set('walk');
+  }
+  o.anim.update(dt);
+  if(o.state==='attack1'||o.state==='attack2'){
+    const total = ORC_FRAMES[o.state];
+    const hitFrame = Math.floor(total*0.6);
+    if(o.anim.frame === hitFrame && !o._hitDone && d < ATTACK_RANGE+10){
+      damagePlayer(6 + player.level); o._hitDone = true;
+    }
+    if(o.anim.finished){ o._hitDone = false; o.state = 'walk'; o.anim.set('walk'); }
+  }
+  if(o.attackCooldown>0) o.attackCooldown -= dt;
+}
+
+function updatePickups(dt){
+  for(const p of pickups){
+    p.life -= dt;
+    p.bob += dt * 4;
+
+    if(player.dead) continue;
+
+    const d = dist(p.x,p.y,player.x,player.y);
+
+    if(d < 140){
+      const dx = player.x - p.x;
+      const dy = player.y - p.y;
+      const len = Math.hypot(dx,dy) || 1;
+
+      const pull = 280 * (1 - Math.min(1, d / 140));
+
+      p.x += (dx / len) * pull * dt;
+      p.y += (dy / len) * pull * dt;
+    }
+
+    if(d < 28){
+      applyPowerup(p.type);
+      p.life = -1;
+    }
+  }
+
+  pickups = pickups.filter(p => p.life > 0);
+}
+
+function updateFloatTexts(dt){
+  for(const f of floatTexts){ f.life -= dt; f.y += f.vy*dt; f.vy *= 0.94; }
+  floatTexts = floatTexts.filter(f=>f.life>0);
+}
+
+function updateSpawning(dt){
+  if(gameOver) return;
+  const dm = DIFF_MULT[SETTINGS.difficulty];
+  if(levelBannerTimer>0){
+    levelBannerTimer -= dt;
+    if(levelBannerTimer<=0) document.getElementById('level-banner').classList.remove('show');
+  }
+  const aliveCount = orcs.filter(o=>!o.dead).length;
+  spawnTimer -= dt;
+  if(spawnTimer<=0 && aliveCount < MAX_ALIVE_ORCS()){
+    spawnOrc();
+    spawnTimer = Math.max(0.3, (1.1 - player.level*0.05) / dm.spawnRate);
+  }
+  updateOrcsLeft();
+}
+
+// -------------------- Infinite procedural world --------------------
+const TILE = 46;
+
+function hash2D(x,y){
+  let h = Math.imul(x|0, 374761393) ^ Math.imul(y|0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967295;
+}
+
+function tileRand(tx,ty,offset=0){
+  return hash2D(tx + offset*101, ty - offset*67);
+}
+
+function drawWorldTile(tx,ty){
+  const x = tx*TILE, y = ty*TILE;
+  const r = tileRand(tx,ty);
+  const r2 = tileRand(tx,ty,1);
+  const r3 = tileRand(tx,ty,2);
+
+  // Base stone / earth tile.
+  const shade = 29 + Math.floor(r*15);
+  ctx.fillStyle = `rgb(${shade+16},${shade+13},${shade+8})`;
+  ctx.fillRect(x+1,y+1,TILE-2,TILE-2);
+
+  // Mortar.
+  ctx.strokeStyle = 'rgba(10,8,4,0.48)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x+1,y+1,TILE-2,TILE-2);
+
+  // Subtle tile variation.
+  if(r2 > 0.72){
+    ctx.fillStyle = 'rgba(58,74,30,0.24)';
+    ctx.beginPath();
+    ctx.ellipse(x+TILE*r3,y+TILE*(1-r2),12+8*r,7+5*r2,0,0,Math.PI*2);
+    ctx.fill();
+  } else if(r2 < 0.18){
+    ctx.fillStyle = 'rgba(20,16,10,0.24)';
+    ctx.fillRect(x+4,y+4,TILE-8,TILE-8);
+  }
+
+  // Procedural cracks.
+  if(r > 0.82){
+    ctx.strokeStyle = 'rgba(10,8,4,0.48)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    let cx = x+7+r2*20, cy = y+7;
+    ctx.moveTo(cx,cy);
+    for(let s=0;s<3;s++){
+      cx += (tileRand(tx+s,ty+s,3)-0.5)*15;
+      cy += TILE/3.3;
+      ctx.lineTo(cx,cy);
+    }
+    ctx.stroke();
+  }
+
+  // Small debris/bones, deterministic per tile.
+  if(r3 > 0.88){
+    ctx.fillStyle = 'rgba(15,12,7,0.38)';
+    ctx.beginPath();
+    ctx.ellipse(x+12+r*20,y+10+r2*24,8,4,0,0,Math.PI*2);
+    ctx.fill();
+  } else if(r3 < 0.055){
+    ctx.strokeStyle = 'rgba(214,202,178,0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    const bx=x+12+r*20, by=y+15+r2*18;
+    ctx.beginPath(); ctx.moveTo(bx-7,by); ctx.lineTo(bx+7,by+4); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx-7,by,2.5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx+7,by+4,2.5,0,Math.PI*2); ctx.fill();
+  }
+
+  // Occasional glowing rune/torch tile.
+  if(r > 0.985){
+    ctx.strokeStyle = 'rgba(232,163,61,0.20)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x+TILE/2,y+TILE/2,10,0,Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+function drawInfiniteWorld(){
+  const minTX = Math.floor((camera.x-W)/TILE)-1;
+  const maxTX = Math.floor((camera.x+W)/TILE)+1;
+  const minTY = Math.floor((camera.y-H)/TILE)-1;
+  const maxTY = Math.floor((camera.y+H)/TILE)+1;
+
+  // Deep endless background.
+  ctx.fillStyle = '#151b0d';
+  ctx.fillRect(camera.x-W, camera.y-H, W*2, H*2);
+
+  for(let ty=minTY; ty<=maxTY; ty++){
+    for(let tx=minTX; tx<=maxTX; tx++){
+      drawWorldTile(tx,ty);
+    }
+  }
+
+  // Soft darkness toward the edges of the visible world.
+  const vg = ctx.createRadialGradient(camera.x,camera.y,H*0.22,camera.x,camera.y,H*0.88);
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  vg.addColorStop(1,'rgba(0,0,0,0.58)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(camera.x-W,camera.y-H,W*2,H*2);
+}
+
+function drawArena(){
+  ctx.clearRect(0,0,W,H);
+  drawInfiniteWorld();
+}
+
+function drawHealthPip(x,y,pct,w){
+  const h = 6;
+  ctx.fillStyle = 'rgba(10,8,4,0.8)'; ctx.fillRect(x-w/2-1, y-1, w+2, h+2);
+  ctx.fillStyle = '#241a0d'; ctx.fillRect(x-w/2, y, w, h);
+  ctx.fillStyle = pct>0.3 ? '#7a9a3a' : '#c1443c';
+  ctx.fillRect(x-w/2, y, w*Math.max(0,pct), h);
+}
+
+function drawPickups(){
+  for(const p of pickups){
+    const bob = Math.sin(p.bob)*4;
+    const fade = p.life < 1.5 ? Math.max(0,p.life/1.5) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const glow = ctx.createRadialGradient(p.x,p.y+bob,2,p.x,p.y+bob,26);
+    glow.addColorStop(0, p.type.color+'aa'); glow.addColorStop(1,p.type.color+'00');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(p.x,p.y+bob,26,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = p.type.color;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y+bob-12); ctx.lineTo(p.x+11, p.y+bob); ctx.lineTo(p.x, p.y+bob+12); ctx.lineTo(p.x-11, p.y+bob);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#1c1509'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#1c1509';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(p.type.glyph, p.x, p.y+bob+1);
+    ctx.restore();
+  }
+}
+
+function drawFloatTexts(){
+  for(const f of floatTexts){
+    ctx.save();
+    ctx.globalAlpha = Math.max(0,Math.min(1,f.life/0.9));
+    ctx.fillStyle = f.color;
+    ctx.font = (f.big?'bold 18px':'bold 13px') + ' "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3;
+    ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.restore();
+  }
+}
+
+function drawEntities(){
+  const list = [];
+  list.push({y: player.y, draw: ()=>{
+    const scale = 1.55;
+    player.anim.draw(ctx, player.x, player.y, player.facing, scale);
+    if(player.shieldTimer>0){
+      ctx.save();
+
+      const g = ctx.createRadialGradient(
+        player.x, player.y-30, 12,
+        player.x, player.y-30, 58
+      );
+      g.addColorStop(0,'rgba(95,184,176,0.00)');
+      g.addColorStop(0.65,'rgba(95,184,176,0.18)');
+      g.addColorStop(1,'rgba(95,184,176,0.00)');
+
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y-30, 58, 0, Math.PI*2);
+      ctx.fill();
+
+      ctx.strokeStyle='rgba(95,184,176,0.35)';
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y-30, 50, 0, Math.PI*2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }});
+  for(const o of orcs){
+    list.push({y:o.y, draw: ()=>{
+      const scale = 1.5;
+      const alpha = o.dead ? Math.max(0, Math.min(1, o.removeTimer/0.6)) : 1;
+      o.anim.draw(ctx, o.x, o.y, o.facing, scale, alpha);
+    }});
+  }
+  list.sort((a,b)=>a.y-b.y);
+  for(const item of list) item.draw();
+
+  // health bars are drawn last, above every sprite (player and enemies alike)
+  // so they never get occluded by overlapping bodies.
+  if(!player.dead) drawHealthPip(player.x, player.y-95, player.hp/player.maxHp, 46);
+  for(const o of orcs){
+    if(!o.dead) drawHealthPip(o.x, o.y-88, o.hp/o.maxHp, 34);
+  }
+}
+
+// -------------------- Skill bar (canvas HUD) --------------------
+const SKILL_ORDER = ['dash','whirlwind','secondwind'];
+const SKILL_GLYPH = { dash:'»', whirlwind:'@', secondwind:'+' };
+function drawSkillBar(){
+  const slotW = 62, slotH = 62, gap = 12;
+  const totalW = SKILL_ORDER.length*slotW + (SKILL_ORDER.length-1)*gap;
+  const startX = W/2 - totalW/2;
+  const y = H - 86;
+  SKILL_ORDER.forEach((key, i)=>{
+    const cfg = SKILLS[key], st = skillState[key];
+    const x = startX + i*(slotW+gap);
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,16,10,0.78)';
+    ctx.fillRect(x,y,slotW,slotH);
+    ctx.strokeStyle = st.unlocked ? '#5a4426' : '#33291a';
+    ctx.lineWidth = 2; ctx.strokeRect(x,y,slotW,slotH);
+
+    if(st.unlocked){
+      ctx.fillStyle = st.cd>0 ? '#7a6a4a' : '#e8a33d';
+      ctx.font = 'bold 26px "Courier New", monospace';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(SKILL_GLYPH[key], x+slotW/2, y+slotH/2-5);
+
+      if(st.cd>0){
+        const pct = st.cd/cfg.cooldown;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(x, y, slotW, slotH*pct);
+        ctx.fillStyle = '#e8dcc0'; ctx.font='bold 14px monospace';
+        ctx.fillText(st.cd.toFixed(1), x+slotW/2, y+slotH/2-5);
+      }
+      ctx.fillStyle = '#a89a78'; ctx.font = '10px "Courier New", monospace';
+      ctx.fillText(cfg.key, x+slotW/2, y+slotH-9);
+    } else {
+      ctx.fillStyle = '#544a38'; ctx.font = 'bold 18px "Courier New", monospace';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('🔒', x+slotW/2, y+slotH/2-7);
+      ctx.fillStyle = '#7a6a52'; ctx.font = '9px "Courier New", monospace';
+      ctx.fillText('Lvl '+cfg.unlockLevel, x+slotW/2, y+slotH-9);
+    }
+    ctx.restore();
+  });
+}
+
+// -------------------- Main loop --------------------
+function loop(now){
+  requestAnimationFrame(loop);
+  let dt = (now - (lastTime||now))/1000;
+  lastTime = now;
+  dt = Math.min(dt, 0.05);
+
+  if(pausePressed){
+    pausePressed = false;
+    if(appState==='playing'){ appState='paused'; showPauseScreen(); }
+    else if(appState==='paused'){ resumeGame(); }
+  }
+
+  if(appState !== 'playing'){
+    return; // menu/options/paused/gameover: no simulation, last frame remains
+  }
+
+  updatePlayer(dt);
+  for(const o of orcs) updateOrc(o, dt);
+  separateOrcs();
+  orcs = orcs.filter(o => !(o.dead && o.removeTimer<=0));
+  updatePickups(dt);
+  updateXpOrbs(dt);
+  updateFloatTexts(dt);
+  updateSlashEffects(dt);
+  updateSpawning(dt);
+  if(screenShakeTimer>0) screenShakeTimer -= dt;
+
+  updateCamera();
+
+  // World layer: camera is centered exactly on the player.
+  ctx.save();
+  if(SETTINGS.screenShake && screenShakeTimer>0){
+    const mag = 5 * (screenShakeTimer/0.22);
+    ctx.translate((Math.random()*2-1)*mag, (Math.random()*2-1)*mag);
+  }
+  ctx.translate(W/2-camera.x, H/2-camera.y);
+  drawArena();
+  drawPickups();
+  drawXpOrbs();
+  drawEntities();
+  drawSlashEffects();
+  drawFloatTexts();
+  ctx.restore();
+
+  // HUD layer stays fixed to the screen.
+  drawSkillBar();
+
+  if(player.dead && player.anim.finished && !gameOver){
+    setTimeout(()=>{ if(!gameOver) endGame(); }, 400);
+  }
+}
+
+// initial paint + boot to main menu
+updateCamera();
+ctx.save();
+ctx.translate(W/2-camera.x, H/2-camera.y);
+drawArena();
+ctx.restore();
+drawSkillBar();
+showMainMenu();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
